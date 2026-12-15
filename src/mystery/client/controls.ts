@@ -51,6 +51,8 @@ export function doUse(): void {
   const u = c.use;
   if (!u) return;
   switch (u.kind) {
+    case 'traverse':
+      return st.act({a:'traverse'});
     case 'wardrobe':
       return ui.openWardrobe();
     case 'laptop':

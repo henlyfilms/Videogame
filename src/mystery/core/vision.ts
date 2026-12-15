@@ -4,7 +4,7 @@ import { beamMist } from './haze';
  * enforcement), by bots (fair play) and by renderers (fog of war shape).
  */
 import { MODES } from './modes';
-import { dist, lineOfSight, roomAt, type CompiledMap } from './map';
+import { clearDeck, dist, lineOfSight, roomAt, type CompiledMap } from './map';
 import { BASE_VISION, type Settings } from './settings';
 import type { MatchState, PlayerState, Vec2 } from './types';
 
@@ -98,7 +98,7 @@ export function canSee(
     else if (d <= BASE_VISION && litByWorld(st, m, to)) candidate = true;
   }
   if (!candidate) return false;
-  return lineOfSight(m, viewer.pos, to, closed);
+  return clearDeck(m,viewer.pos,viewer.z,to,target?.z??0) && lineOfSight(m, viewer.pos, to, closed);
 }
 
 /** Positions visible through security cameras (+ a lookout's portable cam). */

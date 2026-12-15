@@ -7,7 +7,7 @@
  * suspicion from what was actually witnessed) + an optional async chat
  * provider (LLM) for meeting lines in each bot's personality.
  */
-import { dist, distanceField, findPath, INTERACT_RANGE, type CompiledMap } from '../core/map';
+import { dist, distanceField, floorPath, type Waypoint, INTERACT_RANGE, type CompiledMap } from '../core/map';
 import type { Action } from '../core/match';
 import { colorFamily, GUN_RANGE, REPORT_RANGE, VENT_RANGE } from '../core/match';
 import type { PublicPlayer, Snapshot } from '../core/project';
@@ -52,8 +52,8 @@ const MURDER_TEAM = new Set(['murderer', 'poisoner', 'accomplice']);
 export class BotBrain {
   readonly id: string;
   private rng: Rng;
-  private path: Vec2[] = [];
-  private goal: Vec2 | null = null;
+  private path: Waypoint[] = [];
+  private goal: (Vec2 & {floor?:0|1}) | null = null;
   private pendingPing: Vec2 | null = null;
   private goalKind: 'task' | 'wander' | 'body' | 'fix' | 'flee' | 'hunt' | 'recharge' | 'emergency' | 'vent' | 'investigate' | null = null;
   private goalStation: string | null = null;
@@ -142,6 +142,7 @@ export class BotBrain {
       this.pos = { ...you.pos };
       return out;
     }
+    if(you.stunned>0) {this.pos={...you.pos};return out;}
     if (you.corrected || dist(this.pos, you.pos) > 1.2) this.pos = { ...you.pos };
     if (you.tasks.length || snap.sabotage.active !== 'comms') this.taskMemory = you.tasks;
     this.observe(snap);
@@ -262,7 +263,7 @@ export class BotBrain {
   private setGoal(map: CompiledMap, snap: Snapshot, to: Vec2, kind: BotBrain['goalKind'], station: string | null = null): void {
     if (this.goal && this.goalKind === kind && dist(this.goal, to) < 0.5 && this.path.length) return;
     const closed = new Set(snap.sabotage.closedDoors);
-    const p = findPath(map, this.pos, to, closed, 20000);
+    const p = floorPath(map,this.pos,snap.you.floor,to,closed);
     this.goal = to;
     this.goalKind = kind;
     this.goalStation = station;
@@ -666,7 +667,7 @@ export class BotBrain {
     const d = DIFF[this.diff];
     this.sweep += dt * (you.dread > 0.1 ? 5 : 2.5);
     // At a task station: open, wait, complete.
-    if (this.goalKind === 'task' && this.goalStation && this.goal && dist(this.goal, this.pos) <= INTERACT_RANGE * 0.85) {
+    if (this.goalKind === 'task' && this.goalStation && this.goal && (this.goal.floor??0)===you.floor && dist(this.goal, this.pos) <= INTERACT_RANGE * 0.85) {
       if (this.taskOpenedAt < 0) {
         out.push({ a: 'task.open', station: this.goalStation });
         this.taskOpenedAt = snap.t;
@@ -689,7 +690,7 @@ export class BotBrain {
     }
     if (this.taskOpenedAt >= 0 && this.goalKind !== 'task') this.taskOpenedAt = -1;
     // Holding a critical fix.
-    if (this.goalKind === 'fix' && this.goalStation && this.goal && dist(this.goal, this.pos) <= INTERACT_RANGE * 0.85) {
+    if (this.goalKind === 'fix' && this.goalStation && this.goal && (this.goal.floor??0)===you.floor && dist(this.goal, this.pos) <= INTERACT_RANGE * 0.85) {
       const sab = snap.sabotage.active;
       if (!sab) {
         this.goal = null;
@@ -736,6 +737,13 @@ export class BotBrain {
     let moved = false;
     while (budget > 0 && this.path.length) {
       const next = this.path[0]!;
+      if(next.traverse && dist(next,you.pos)<=INTERACT_RANGE) {
+        this.path=[];
+        this.goal=null;
+        this.think=0;
+        out.push({a:'traverse'});
+        return;
+      }
       const dd = dist(next, this.pos);
       if (dd <= budget) {
         this.pos = { ...next };

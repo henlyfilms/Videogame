@@ -135,6 +135,7 @@ export const useMystery = create<MysteryState>((set, get) => {
         if (m.pid && currentCode && transport?.kind === 'ws') saveSession(currentCode, m.pid, m.secret);
         break;
       case 'room': {
+        runtime.lobbyFrozen=m.room.stage!=='lobby';
         const prev = get().room;
         currentCode = m.room.code;
         if (lastWelcome && transport?.kind === 'ws') saveSession(m.room.code, lastWelcome[0], lastWelcome[1]);

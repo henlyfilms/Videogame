@@ -269,7 +269,11 @@ export class Room {
         break;
       case 'lobby.move': {
         if (this.stage !== 'lobby' && this.stage !== 'countdown') break;
-        if (msg.seq <= m.seq) break;
+        if (![msg.seq,msg.x,msg.y,msg.facing].every(Number.isFinite) || msg.seq <= m.seq) break;
+        if (this.stage==='countdown') {
+          m.conn?.send({t:'lobby',players:[],corrected:{...m.pos,seq:msg.seq}});
+          break;
+        }
         m.seq = msg.seq;
         const lobby = getMap('lobby');
         const dx = msg.x - m.pos.x;
@@ -441,7 +445,7 @@ export class Room {
       const h = this.members.get(this.hostId);
       if (h && h.disconnectedAt !== null && this.time - h.disconnectedAt > 5) this.migrateHost();
     }
-    if (this.stage === 'lobby' || this.stage === 'countdown') this.updateLobby(dt);
+    if (this.stage === 'lobby' || this.stage === 'countdown') this.updateLobby(Math.min(dt,0.1));
     if (this.stage === 'countdown' && this.countdownEnds !== null && this.time >= this.countdownEnds) {
       if (this.validation().ok) this.startMatch();
       else {
@@ -460,6 +464,7 @@ export class Room {
     for (const m of this.members.values()) {
       m.budget = Math.min(m.budget + BASE_SPEED * dt * 1.15, BASE_SPEED * 0.6 + 0.3);
       if (m.emote && this.time - m.emoteAt > 4) m.emote = null;
+      if(this.stage==='countdown') {m.moving=false;continue;}
       if (m.bot) {
         // Bots mill about the waiting room.
         if (this.rng.next() < dt * 0.3) {
@@ -505,7 +510,7 @@ export class Room {
       const snap = project(st, ctx, m.pid, { chatSince: m.chatSince, witnessed: m.witnessed });
       if (snap.chat.length) m.chatSince = snap.chat[snap.chat.length - 1]!.id;
       // Bots never consume the pending event queue (projection is read-only).
-      const acts = m.bot.update(snap, ctx.map, ctx.settings, dt);
+      const acts = m.bot.update(snap, ctx.map, ctx.settings, Math.min(0.1,dt));
       for (const a of acts) applyAction(st, ctx, m.pid, a);
       while (m.bot.pendingChat.length) {
         const line = m.bot.pendingChat.shift()!;

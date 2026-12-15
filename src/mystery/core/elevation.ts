@@ -1,4 +1,4 @@
-import { supportHeight, type CompiledMap } from './map';
+import { DECK_Z, supportHeight, type CompiledMap } from './map';
 import type { Elevation, Vec2 } from './types';
 
 export function grounded(): Elevation {
@@ -10,6 +10,7 @@ export function jump(e: Elevation) { e.buffered = 0.1; }
 export function advanceElevation(map:CompiledMap, pos:Vec2, e:Elevation, delta:number) {
   let dt=Math.min(0.25,delta);
   const support=supportHeight(map,pos,e.z);
+  if(e.floor && support<DECK_Z) e.floor=0;
   while(dt>0){
     const step=Math.min(dt,1/120);
     if(e.buffered>0 && (e.grounded||e.coyote>0)){

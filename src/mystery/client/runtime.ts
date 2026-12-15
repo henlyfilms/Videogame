@@ -38,6 +38,7 @@ export class Runtime {
   input: Vec2 = { x: 0, y: 0 };
   /** Facing requested by the view (3D camera / pointer); null = face movement. */
   aimFacing: number | null = null;
+  lobbyFrozen=false;
   elevation=grounded();
   local = { pos: { x: 0, y: 0 } as Vec2, facing: Math.PI / 2, moving: false, seq: 1, ready: false };
   private lastSent = 0;
@@ -121,7 +122,7 @@ export class Runtime {
     if(!this.local.ready || s.phase!=='play' || you.floor!==e.floor || Math.abs(e.z-you.z)>0.32 || e.grounded!==you.grounded) {
       this.elevation={z:you.z,vz:you.vz,landed:you.landed,buffered:you.buffered,coyote:you.coyote,grounded:you.grounded,floor:you.floor};
     }
-    if (!this.local.ready || you.corrected || dist(serverPos, this.local.pos) > 2.5 || s.phase !== 'play' || you.inVent) {
+    if (!this.local.ready || you.stunned>0 || e.floor!==you.floor || you.corrected || dist(serverPos, this.local.pos) > 2.5 || s.phase !== 'play' || you.inVent) {
       this.local.pos = { ...serverPos };
       this.local.ready = true;
       if (s.phase !== 'play') this.local.facing = you.facing;
@@ -179,7 +180,7 @@ export class Runtime {
   }
 
   canMove(): boolean {
-    if (this.mode === 'lobby') return true;
+    if (this.mode === 'lobby') return !this.lobbyFrozen;
     const s = this.snap;
     if (!s || s.phase !== 'play') return false;
     if (s.you.inVent || s.you.stunned>0 || s.you.emergencyIn>0) return false;

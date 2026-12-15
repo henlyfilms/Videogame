@@ -170,6 +170,7 @@ export interface Body {
 }
 
 export interface Projectile {
+  slope?:number;
   kind?: 'throw'|'plasma';
   z?: number;
   stuckUntil?: number;
@@ -241,6 +242,7 @@ export interface Elevation {
   collidingProp?: string;
 }
 export interface PlayerState extends Elevation {
+  transit?: { index:number; end:number; duration:number; up:boolean };
   stunnedUntil: number;
   swing?: {target:string;at:number};
   id: string;

@@ -6,7 +6,7 @@
  */
 import { MODES, type ModeCtx } from './modes';
 import { advanceElevation, grounded, jump } from './elevation';
-import { dist, distanceField, INTERACT_RANGE, lineOfSight, moveCircle, nearestFree, roomAt, type CompiledMap } from './map';
+import { clearDeck, climbPoint, connectorNear, DECK_Z, dist, distanceField, INTERACT_RANGE, lineOfSight, moveCircle, nearestFree, roomAt, type CompiledMap } from './map';
 import { assignRoles, ROLES, teamOf } from './roles';
 import { Rng } from './rng';
 import { BASE_SPEED, KILL_RANGE, type Settings } from './settings';
@@ -74,6 +74,7 @@ export type Action =
   | { a: 'vitals' }
   | { a: 'blackout' }
   | { a: 'mayor.reveal' }
+  | { a: 'traverse' }
   | { a: 'jump' }
   | { a: 'flashlight'; on: boolean }
   | { a: 'gun.pickup' }
@@ -309,13 +310,13 @@ export function alivePlayers(st: MatchState): PlayerState[] {
 
 function stationNear(ctx: MatchCtx, p: PlayerState, stationId: string, range = INTERACT_RANGE): boolean {
   const s = ctx.map.stationById.get(stationId);
-  return !!s && dist(p.pos, s) <= range;
+  return !!s && (!p.alive || (s.floor??0)===p.floor) && dist(p.pos, s) <= range;
 }
 
 function nearestStationOfKind(ctx: MatchCtx, p: PlayerState, kind: string, range = INTERACT_RANGE) {
   let best = null as null | { id: string; d: number };
   for (const s of ctx.map.def.stations) {
-    if (s.kind !== kind) continue;
+    if (s.kind !== kind || (s.floor??0)!==p.floor) continue;
     const d = dist(p.pos, s);
     if (d <= range && (!best || d < best.d)) best = { id: s.id, d };
   }
@@ -463,6 +464,7 @@ function startMeeting(st: MatchState, ctx: MatchCtx, caller: PlayerState, bodyId
     p.fixing = null;
     p.moving = false;
     const seat = seats[i % Math.max(1, seats.length)] ?? ctx.map.def.spawn;
+    delete p.transit;
     Object.assign(p,grounded());
     p.pos = { ...seat };
     p.corrected = p.inputSeq + 1;
@@ -651,6 +653,18 @@ export function applyAction(st: MatchState, ctx: MatchCtx, pid: string, act: Act
   if (st.phase === 'ended') return no('match over');
   if((st.siren || p.stunnedUntil>st.t) && act.a!=='chat' && act.a!=='move') return no('waiting');
   switch (act.a) {
+    case 'traverse': {
+      if(!canAct(st,p) || !p.grounded || frozenSeeker(st,p)) return no('cannot traverse');
+      const link=connectorNear(ctx.map,p.pos,p.floor);
+      if(!link) return no('no connector');
+      const duration=link.kind==='chute'||link.kind==='hatch'?0.48:0.82;
+      p.stunnedUntil=st.t+duration;
+      p.transit={index:ctx.map.def.deck!.links.indexOf(link),end:p.stunnedUntil,duration,up:!p.floor};
+      p.activeTask=null;
+      p.using=null;
+      p.moving=false;
+      return OK;
+    }
     case 'jump':
       if (!canAct(st,p) || frozenSeeker(st,p)) return no('cannot jump');
       jump(p);
@@ -739,7 +753,7 @@ export function applyAction(st: MatchState, ctx: MatchCtx, pid: string, act: Act
       if (t.team === 'murderers') return no('teammate');
       const range = st.hns ? 1.4 : KILL_RANGE[s.killDistance];
       if (Math.abs(p.z-t.z)>1.5 || dist(p.pos, t.pos) > range) return no('out of range');
-      if (!lineOfSight(ctx.map, p.pos, t.pos, closedDoors(st))) return no('no line of sight');
+      if (!clearDeck(ctx.map,p.pos,p.z,t.pos,t.z) || !lineOfSight(ctx.map, p.pos, t.pos, closedDoors(st))) return no('no line of sight');
       p.killCd = p.role === 'seeker' ? SEEKER_COOLDOWN : s.killCooldown;
       if(p.role==='murderer' && s.murdererWeapon==='bat') {
         p.swing={target:t.id,at:st.t+0.32};
@@ -779,13 +793,13 @@ export function applyAction(st: MatchState, ctx: MatchCtx, pid: string, act: Act
       const t = st.players[act.target];
       if (!t || !t.alive || t.id === p.id || t.inVent) return no('bad target');
       if (dist(p.pos, t.pos) > GUN_RANGE) return no('out of range');
-      if (!lineOfSight(ctx.map, p.pos, t.pos, closedDoors(st))) return no('no line of sight');
+      if (!clearDeck(ctx.map,p.pos,p.z,t.pos,t.z) || !lineOfSight(ctx.map, p.pos, t.pos, closedDoors(st))) return no('no line of sight');
       p.gunCd = s.gunCooldown;
       p.stats.shots++;
       const dir = Math.atan2(t.pos.y-p.pos.y,t.pos.x-p.pos.x);
       emit(st,{t:st.t,type:'shot',actor:p.id,target:t.id,pos:{...p.pos},data:{weapon:s.sheriffWeapon,dir}});
       if(s.sheriffWeapon==='plasma') {
-        st.projectiles.push({id:nid(st,'plasma'),kind:'plasma',ownerId:p.id,pos:{...p.pos},dir:{x:Math.cos(dir),y:Math.sin(dir)},travelled:0,z:p.z});
+        st.projectiles.push({id:nid(st,'plasma'),kind:'plasma',ownerId:p.id,pos:{...p.pos},dir:{x:Math.cos(dir),y:Math.sin(dir)},travelled:0,z:p.z,slope:(t.z-p.z)/Math.max(0.1,dist(p.pos,t.pos))});
       } else return resolveShot(st,ctx,p,t);
       return OK;
     }
@@ -809,7 +823,7 @@ export function applyAction(st: MatchState, ctx: MatchCtx, pid: string, act: Act
       const b = st.bodies.find((x) => x.id === act.body);
       if (!b) return no('no body');
       if (dist(p.pos, b.pos) > REPORT_RANGE) return no('too far');
-      if (!lineOfSight(ctx.map, p.pos, b.pos, closedDoors(st))) return no('no line of sight');
+      if (Math.abs((b.z??0)-p.z)>1.5 || !lineOfSight(ctx.map, p.pos, b.pos, closedDoors(st))) return no('no line of sight');
       p.stats.bodiesReported++;
       startMeeting(st, ctx, p, b.id);
       return OK;
@@ -827,6 +841,7 @@ export function applyAction(st: MatchState, ctx: MatchCtx, pid: string, act: Act
       return OK;
     }
     case 'vent.enter': {
+      if(p.floor) return no('wrong floor');
       if (!canAct(st, p)) return no('cannot act');
       const role = ROLES[p.role];
       if (!role.canVent) return no('cannot vent');
@@ -1198,7 +1213,21 @@ export function tick(st: MatchState, ctx: MatchCtx, dt: number): void {
   const sample = Math.floor(st.t) !== Math.floor(st.t - dt);
   for (const id of st.order) {
     const p = st.players[id]!;
-    if(p.alive&&!p.inVent) advanceElevation(ctx.map,p.pos,p,dt);
+    if(p.transit) {
+      const tr=p.transit;
+      const link=ctx.map.def.deck!.links[tr.index]!;
+      const t=Math.min(1,Math.max(0,1-(tr.end-st.t)/tr.duration));
+      const u=tr.up?t:1-t;
+      const drop=link.kind==='chute'||link.kind==='hatch';
+      p.pos=drop?{...(t<1?link.top:link.bottom)}:climbPoint(link,u);
+      p.z=DECK_Z*(drop?1-t*t:u);
+      p.corrected=p.inputSeq||1;
+      if(t>=1 || st.t>=tr.end) {
+        Object.assign(p,grounded(),{floor:tr.up?1:0,z:tr.up?DECK_Z:0});
+        p.pos={...(tr.up?link.top:link.bottom)};
+        delete p.transit;
+      }
+    } else if(p.alive&&!p.inVent) advanceElevation(ctx.map,p.pos,p,dt);
     const speed = speedOf(st, ctx, p);
     p.moveBudget = Math.min(p.moveBudget + speed * dt * 1.15, speed * 0.6 + 0.3);
     p.killCd = Math.max(0, p.killCd - dt);
@@ -1268,6 +1297,7 @@ export function tick(st: MatchState, ctx: MatchCtx, dt: number): void {
       pr.pos.x += (pr.dir.x * step) / steps;
       pr.pos.y += (pr.dir.y * step) / steps;
       pr.travelled += step / steps;
+      if(pr.slope) pr.z=(pr.z??0)+pr.slope*step/steps;
       const tx = Math.floor(pr.pos.x);
       const ty = Math.floor(pr.pos.y);
       if (tx < 0 || ty < 0 || tx >= ctx.map.w || ty >= ctx.map.h || ctx.map.opaque[ty * ctx.map.w + tx] || closed.has(ctx.map.doorAt.get(ty * ctx.map.w + tx) ?? '')) {
@@ -1278,7 +1308,7 @@ export function tick(st: MatchState, ctx: MatchCtx, dt: number): void {
         break;
       }
       for (const o of Object.values(st.players)) {
-        if (!o.alive || o.inVent || o.id === pr.ownerId || (pr.kind!=='plasma' && (o.team==='murderers'||Math.abs(o.z-(pr.z??0))>1.4))) continue;
+        if (!o.alive || o.inVent || o.id === pr.ownerId || Math.abs(o.z-(pr.z??0))>1.4 || (pr.kind!=='plasma' && o.team==='murderers')) continue;
         if (dist(o.pos, pr.pos) < 0.5) {
           const owner = st.players[pr.ownerId];
           hit = true;

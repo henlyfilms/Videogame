@@ -3,7 +3,7 @@
  * shoot / report / vent targets. Computed client-side from the (filtered)
  * snapshot; the server re-validates every action anyway.
  */
-import { dist, INTERACT_RANGE, lineOfSight, type CompiledMap } from '../core/map';
+import { connectorNear, dist, INTERACT_RANGE, lineOfSight, type CompiledMap } from '../core/map';
 import { GUN_RANGE, REPORT_RANGE, VENT_RANGE } from '../core/match';
 import { MODES } from '../core/modes';
 import type { Snapshot } from '../core/project';
@@ -13,7 +13,7 @@ import { TASK_BY_ID } from '../core/tasks';
 import type { FacilityKind, StationKind, Vec2 } from '../core/types';
 import { runtime } from './runtime';
 
-export type UseKind = 'task' | 'fake' | 'emergency' | 'facility' | 'fix' | 'critical' | 'gun' | 'battery' | 'wardrobe' | 'laptop' | 'lantern';
+export type UseKind = 'traverse' | 'task' | 'fake' | 'emergency' | 'facility' | 'fix' | 'critical' | 'gun' | 'battery' | 'wardrobe' | 'laptop' | 'lantern';
 
 export interface UseTarget {
   kind: UseKind;
@@ -76,13 +76,14 @@ export function computeContext(snap: Snapshot | null, map: CompiledMap, settings
       if (t.done) continue;
       const sid = t.stations[t.step];
       const st = sid ? map.stationById.get(sid) : null;
-      if (!st) continue;
+      if (!st || (you.alive && (st.floor??0)!==you.floor)) continue;
       const def = TASK_BY_ID[t.taskId];
       add({ kind: t.fake ? 'fake' : 'task', id: st.id, station: st.kind, label: def?.name ?? 'Task', pos: st });
     }
   }
   if (you.alive) {
     for (const st of map.def.stations) {
+      if((st.floor??0)!==you.floor) continue;
       const k = st.kind;
       if (k === 'emergency' && mode.meetings) add({ kind: 'emergency', id: st.id, station: k, label: you.emergencyCooldown>0?'Emergency · '+Math.ceil(you.emergencyCooldown)+'s':'Emergency meeting', pos: st });
       else if ((k === 'admin' || k === 'cams' || k === 'vitals' || k === 'doorlog') && mode.id !== 'hideseek') add({ kind: 'facility', id: st.id, station: k, label: FACILITY_LABEL[k] ?? k, pos: st });
@@ -93,6 +94,8 @@ export function computeContext(snap: Snapshot | null, map: CompiledMap, settings
     if (snap.gunDrop && you.team === 'crew' && !you.hasGun) add({ kind: 'gun', id: 'gun', label: 'Pick up the gun', pos: snap.gunDrop });
     for (const b of snap.batteries) add({ kind: 'battery', id: b.id, label: 'Grab battery', pos: b.pos });
   }
+  const link=connectorNear(map,me,you.floor);
+  if (link && you.alive) add({kind:'traverse',id:link.kind,label:(you.floor?'↓ ':'↑ ')+link.kind,pos:you.floor?link.top:link.bottom});
   candidates.sort((a, b) => {
     const pr = (u: UseTarget) => (u.kind === 'critical' || u.kind === 'fix' ? 0 : u.kind === 'task' || u.kind === 'fake' ? 1 : 2);
     return pr(a) - pr(b) || a.d - b.d;
@@ -131,6 +134,7 @@ export function computeContext(snap: Snapshot | null, map: CompiledMap, settings
   if (mode.reports) {
     let bd = REPORT_RANGE;
     for (const b of snap.bodies) {
+      if(Math.abs((b.z??0)-you.z)>1.5) continue;
       const d = dist(b.pos, me);
       if (d <= bd) {
         bd = d;
@@ -139,7 +143,7 @@ export function computeContext(snap: Snapshot | null, map: CompiledMap, settings
     }
     if (you.role === 'detective' && ctx.report && !you.clues.some((c) => c.bodyId === ctx.report)) ctx.inspect = ctx.report;
   }
-  if (role.canVent && (you.role !== 'hider' || you.ventUses > 0)) {
+  if (!you.floor && role.canVent && (you.role !== 'hider' || you.ventUses > 0)) {
     let bd = VENT_RANGE;
     for (const v of map.def.vents) {
       const d = dist(v, me);

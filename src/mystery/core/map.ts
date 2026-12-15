@@ -735,3 +735,11 @@ export function floorPath(m:CompiledMap, a:Vec2, floor:0|1, b:Vec2 & {floor?:0|1
   }
   return best;
 }
+
+export function climbPoint(l:Connector,t:number):Vec2 {
+  const dx=l.top.x-l.bottom.x,dy=l.top.y-l.bottom.y;
+  const turn=l.kind==='spiral'?0.5:l.kind==='stairs'?0.11:0;
+  const bend=turn*Math.sin(t*Math.PI);
+  const u=l.kind==='spiral'?(1-Math.cos(t*Math.PI))/2:t;
+  return {x:l.bottom.x+dx*u-dy*bend,y:l.bottom.y+dy*u+dx*bend};
+}
