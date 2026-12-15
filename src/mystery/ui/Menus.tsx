@@ -5,6 +5,8 @@
  * the 2D or the 3D backdrop depending on the player's view preference.
  */
 import { useEffect, useMemo, useState } from 'react';
+import { AudioToggle } from '../../audio/AudioToggle';
+import { useAudioMode } from '../../audio/mode';
 import { MODE_LIST } from '../core/modes';
 import { ROLES } from '../core/roles';
 import { CODE_ALPHABET, CODE_LENGTH, normalizeCode } from '../net/protocol';
@@ -368,7 +370,10 @@ export function SettingsMenu({ inMatch, startTab = 'audio' }: { inMatch?: { code
   const set = <K extends keyof Prefs>(k: K) => (v: Prefs[K]) => setPrefs({ [k]: v } as Partial<Prefs>);
   const defaults = () => {
     const d = defaultPrefs();
-    if (tab === 'audio') setPrefs({ muted: d.muted, volume: d.volume, music: d.music, captions: d.captions, menuTrack: d.menuTrack });
+    if (tab === 'audio') {
+      useAudioMode.getState().setMode('All On');
+      setPrefs({ muted: d.muted, volume: d.volume, music: d.music, captions: d.captions, menuTrack: d.menuTrack });
+    }
     else if (tab === 'gameplay') setPrefs({ view: d.view, quality: d.quality, reducedMotion: d.reducedMotion, colorblind: d.colorblind, textScale: d.textScale, highVisibility: d.highVisibility, profanityFilter: d.profanityFilter, sensitivity: d.sensitivity, invertY: d.invertY });
     else if (tab === 'controls') setPrefs({ keys: { ...DEFAULT_KEYS } });
     else setPrefs({ serverUrl: d.serverUrl });
@@ -395,7 +400,7 @@ export function SettingsMenu({ inMatch, startTab = 'audio' }: { inMatch?: { code
         <div key={tab} className="mms-page">
           {tab === 'audio' && (
             <>
-              <Toggle label="Mute everything" value={prefs.muted} onChange={set('muted')} />
+              <AudioToggle />
               <Slider label="Effects volume" value={prefs.volume} min={0} max={1} step={0.05} onChange={set('volume')} fmt={(v) => `${Math.round(v * 100)}%`} />
               <Slider label="Music & ambience" value={prefs.music} min={0} max={1} step={0.05} onChange={set('music')} fmt={(v) => `${Math.round(v * 100)}%`} />
               <Toggle label="Captions for sounds" value={prefs.captions} onChange={set('captions')} />

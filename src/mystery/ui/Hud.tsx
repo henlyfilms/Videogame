@@ -7,6 +7,7 @@
  * the tablet (full map) view.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { AudioToggle } from '../../audio/AudioToggle';
 import { getMap } from '../core/maps';
 import { MODES } from '../core/modes';
 import type { Snapshot } from '../core/project';
@@ -450,6 +451,7 @@ export function Hud({ snap, settings }: { snap: Snapshot; settings: Settings }) 
           <SqButton icon="emote" label="Emotes" className="mmh-sq-emote" onClick={() => setDrawer((d) => (d === 'emote' ? null : 'emote'))} hotkey="emote" active={drawer === 'emote'} />
           <SqButton icon="map" label="Map" onClick={() => toggleMap()} hotkey="map" active={showMap} />
           <SqButton icon="stats" label="Stats" onClick={() => toggleStats()} hotkey="tasks" active={showStats} />
+          <AudioToggle compact />
           <SqButton icon="gear" label="Menu" onClick={() => setMenu(true)} code="Escape" active={menu} />
         </div>
         {timeLeft !== null && (
