@@ -1,3 +1,4 @@
+import { useAudioMode } from '../../audio/mode';
 /**
  * Marion Mystery root: screen routing, backdrop (2D or 3D per view
  * preference), match overlays, toasts, captions and platform glue
@@ -293,10 +294,11 @@ export function MysteryApp({ onExit }: { onExit?: () => void }) {
       /* ignore */
     }
   }, [joinRoom]);
+  const mode = useAudioMode(s => s.mode);
   // Audio follows prefs; unlock on first gesture (iOS).
   useEffect(() => {
-    sfx.configure({ muted: prefs.muted, volume: prefs.volume, music: prefs.music, menuTrack: prefs.menuTrack });
-  }, [prefs.muted, prefs.volume, prefs.music, prefs.menuTrack]);
+    sfx.configure({ muted: mode === 'All Muted', volume: prefs.volume, music: mode === 'All On' ? prefs.music : 0, menuTrack: prefs.menuTrack });
+  }, [mode, prefs.volume, prefs.music, prefs.menuTrack]);
   useEffect(() => {
     const unlock = () => {
       sfx.unlock();

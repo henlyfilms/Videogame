@@ -26,7 +26,7 @@ for (let i = 0; i < 60; i++) {
   await sleep(250);
 }
 
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const errorsOf = (page, label) => {
   const errs = [];
   page.on('console', (m) => m.type() === 'error' && !IGNORE.some((r) => r.test(m.text())) && errs.push(`${label}: ${m.text()}`));

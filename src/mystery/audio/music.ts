@@ -125,7 +125,6 @@ const lobby: TrackDef = {
   bpm: 76,
   bars: 4,
   swing: 0.2,
-  bed: (out) => engine.crackleBed(out, 0.6),
   step(step, bar, t, s) {
     const c = ['Fmaj9', 'Em7', 'Dm9', 'Cmaj7'][bar]!;
     if (step === 0) for (const f of chord(c, 3)) engine.epiano(s.out, f, t, s.dur * 14, 0.3, { rev: 0.35, bright: 0.3 });
@@ -363,7 +362,7 @@ const hqSummer: TrackDef = {
   },
 };
 
-/** Fall: warm swung lo-fi — crackle, Rhodes, mellow reed counter-line. */
+/** Fall: warm swung lo-fi — Rhodes, mellow reed counter-line. */
 const hqFall: TrackDef = {
   id: 'hq-fall',
   name: 'Cider Commit (HQ · Fall)',
@@ -371,7 +370,6 @@ const hqFall: TrackDef = {
   bpm: 82,
   bars: 4,
   swing: 0.24,
-  bed: (out) => engine.crackleBed(out, 0.35),
   step(step, bar, t, s) {
     const c = ['Am7', 'Dm7', 'G7', 'Cmaj7'][bar]!;
     if (step === 0 || step === 7) for (const f of chord(c, 3).slice(1)) engine.epiano(s.out, f, t, s.dur * 6, 0.2, { rev: 0.35, bright: 0.4 });
@@ -411,7 +409,6 @@ const hqNight: TrackDef = {
   bpm: 72,
   bars: 4,
   swing: 0.2,
-  bed: (out) => engine.crackleBed(out, 0.45),
   step(step, bar, t, s) {
     const c = ['Dm9', 'G7', 'Cmaj9', 'Am7'][bar]!;
     if (step === 0 || step === 10) for (const f of chord(c, 3).slice(1, 5)) engine.epiano(s.out, f, t, s.dur * 8, 0.17, { rev: 0.45, bright: 0.25, del: 0.25 });
@@ -437,11 +434,7 @@ export const TRACKS: TrackDef[] = [
   results,
   freeplay,
   credits,
-  hqSpring,
-  hqSummer,
-  hqFall,
-  hqWinter,
-  hqNight,
+  ...(import.meta.env.VITE_APP_MODE === 'public-mystery' ? [] : [hqSpring, hqSummer, hqFall, hqWinter, hqNight]),
 ];
 export const TRACK_BY_ID: Record<string, TrackDef> = Object.fromEntries(TRACKS.map((t) => [t.id, t]));
 
@@ -464,7 +457,7 @@ class MusicPlayer {
     if (!ctx || !b) return;
     const old = this.current;
     if (old) {
-      old.out.gain.setTargetAtTime(0, ctx.currentTime, fade / 4);
+      old.out.gain.setTargetAtTime(0, ctx.currentTime, Math.max(0.012, fade / 7));
       setTimeout(() => {
         old.stopBed?.();
         old.out.disconnect();
@@ -476,10 +469,9 @@ class MusicPlayer {
     if (!id) return;
     const def = TRACK_BY_ID[id];
     if (!def) return;
-    const out = ctx.createGain();
+    const out = engine.trackOutput();
     out.gain.value = 0;
-    out.gain.setTargetAtTime(1, ctx.currentTime, fade / 4);
-    out.connect(b.music);
+    out.gain.setTargetAtTime(1, ctx.currentTime, Math.max(0.012, fade / 7));
     this.current = { def, out, stopBed: def.bed?.(out) };
     this.step = 0;
     this.loop = 0;
@@ -501,6 +493,8 @@ class MusicPlayer {
     if (!ctx || !cur) return;
     const def = cur.def;
     const sixteenth = 60 / def.bpm / 4;
+    // Background throttling must not enqueue a backlog of notes at "now".
+    if (this.nextTime < ctx.currentTime) this.nextTime = ctx.currentTime + 0.025;
     while (this.nextTime < ctx.currentTime + 0.15) {
       const bar = Math.floor(this.step / 16) % def.bars;
       const s = this.step % 16;
@@ -599,8 +593,7 @@ export async function renderTrack(id: string, seconds: number, intensity = 0, sa
   engine.attach(ctx);
   const b = engine.buses!;
   b.music.gain.value = 0.75;
-  const out = ctx.createGain();
-  out.connect(b.music);
+  const out = engine.trackOutput();
   const stopBed = def.bed?.(out);
   const sixteenth = 60 / def.bpm / 4;
   let t = 0.05;

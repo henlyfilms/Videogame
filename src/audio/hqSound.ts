@@ -70,12 +70,7 @@ export function wireHqSound(hq: HQ, store = useGame): () => void {
     const b = engine.buses;
     if (!b) return;
     state.ambience = key;
-    const amb = b.amb;
     const stops: (() => void)[] = [];
-    // Bed: soft air everywhere, plus a seasonal layer.
-    stops.push(engine.noiseBed(amb, 0.018, 260, 'lowpass', 0.7, 0.05, 0.4));
-    if (season === 'fall' || season === 'winter') stops.push(engine.noiseBed(amb, season === 'winter' ? 0.05 : 0.035, season === 'winter' ? 420 : 700, 'bandpass', 0.9, 0.07, 0.75)); // wind
-    if (season === 'summer' && !night) stops.push(engine.noiseBed(amb, 0.012, 5200, 'bandpass', 3, 0.3, 0.6)); // cicadas
     ambStop = () => stops.forEach((s) => s());
     let n = 0;
     ambTimer = setInterval(() => {

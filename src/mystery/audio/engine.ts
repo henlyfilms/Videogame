@@ -1,3 +1,4 @@
+import { liveContext } from '../../audio/context';
 /**
  * Audio engine: one AudioContext, a mixing graph (music / sfx / ui / ambience
  * buses → master compressor + limiter), a procedurally generated stereo
@@ -22,7 +23,7 @@ export class AudioEngine {
   buses: Buses | null = null;
   private ksCache = new Map<string, AudioBuffer>();
   private noiseBuf: AudioBuffer | null = null;
-  private crackleBuf: AudioBuffer | null = null;
+  private musicOutputs = new WeakSet<AudioNode>();
 
   get now(): number {
     return this.ctx?.currentTime ?? 0;
@@ -33,16 +34,13 @@ export class AudioEngine {
       void this.ctx.resume();
       return true;
     }
-    const AC = (window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext) as typeof AudioContext | undefined;
-    if (!AC) return false;
-    let ctx: AudioContext;
     try {
-      ctx = new AC({ latencyHint: 'interactive' });
-    } catch {
-      return false;
-    }
-    this.attach(ctx);
-    return true;
+      const ctx = liveContext();
+      if (!ctx) return false;
+      this.attach(ctx);
+      void ctx.resume();
+      return true;
+    } catch { return false; }
   }
 
   /**
@@ -53,7 +51,7 @@ export class AudioEngine {
     this.ctx = ctx as AudioContext;
     this.ksCache.clear();
     this.noiseBuf = null;
-    this.crackleBuf = null;
+
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -16;
     comp.knee.value = 12;
@@ -61,13 +59,15 @@ export class AudioEngine {
     comp.attack.value = 0.006;
     comp.release.value = 0.22;
     const limiter = ctx.createDynamicsCompressor();
-    limiter.threshold.value = -2;
+    limiter.threshold.value = -5;
     limiter.knee.value = 0;
     limiter.ratio.value = 20;
     limiter.attack.value = 0.001;
     limiter.release.value = 0.08;
     const master = ctx.createGain();
-    master.connect(comp).connect(limiter).connect(ctx.destination);
+    const trim = ctx.createGain();
+    trim.gain.value = 0.72;
+    master.connect(comp).connect(limiter).connect(trim).connect(ctx.destination);
     const mk = () => {
       const g = ctx.createGain();
       g.connect(master);
@@ -83,12 +83,12 @@ export class AudioEngine {
     const sfx = mk();
     const ui = mk();
     const amb = mk();
-    // Reverb send: generated stereo impulse (2.8 s, darkening tail).
+    // Reverb send: generated stereo impulse (1.65 s, darkening tail).
     const conv = ctx.createConvolver();
-    conv.buffer = this.impulse(2.8, 2.6);
+    conv.buffer = this.impulse(1.65, 3.2);
     const reverb = ctx.createGain();
     const revOut = ctx.createGain();
-    revOut.gain.value = 0.9;
+    revOut.gain.value = 0.32;
     const revLp = ctx.createBiquadFilter();
     revLp.type = 'lowpass';
     revLp.frequency.value = 6500;
@@ -100,7 +100,7 @@ export class AudioEngine {
     dl.delayTime.value = 0.375;
     dr.delayTime.value = 0.5;
     const fb = ctx.createGain();
-    fb.gain.value = 0.32;
+    fb.gain.value = 0.18;
     const dlp = ctx.createBiquadFilter();
     dlp.type = 'lowpass';
     dlp.frequency.value = 3200;
@@ -110,9 +110,17 @@ export class AudioEngine {
     dl.connect(merger, 0, 0);
     dr.connect(merger, 0, 1);
     const dOut = ctx.createGain();
-    dOut.gain.value = 0.5;
+    dOut.gain.value = 0.25;
     merger.connect(dOut).connect(master);
     dOut.connect(reverb);
+    // Send the post-fader music mix once. Pre-fader instrument sends otherwise
+    // keep feeding the returns even when the user selects Music Off.
+    this.musicOutputs.add(music);
+    for (const [bus, level] of [[reverb, 0.23], [delay, 0.08]] as const) {
+      const send = ctx.createGain();
+      send.gain.value = level;
+      musicHp.connect(send).connect(bus);
+    }
     this.buses = { master, music, sfx, ui, amb, reverb, delay };
   }
 
@@ -143,17 +151,6 @@ export class AudioEngine {
     const d = b.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     this.noiseBuf = b;
-    return b;
-  }
-
-  crackle(): AudioBuffer {
-    if (this.crackleBuf) return this.crackleBuf;
-    const ctx = this.ctx!;
-    const len = ctx.sampleRate * 4;
-    const b = ctx.createBuffer(1, len, ctx.sampleRate);
-    const d = b.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = Math.random() < 0.0006 ? (Math.random() * 2 - 1) * (0.4 + Math.random() * 0.6) : (Math.random() * 2 - 1) * 0.012;
-    this.crackleBuf = b;
     return b;
   }
 
@@ -203,8 +200,16 @@ export class AudioEngine {
     p.setTargetAtTime(0.0001, t + Math.max(a, dur), Math.max(0.01, r / 4));
   }
 
-  private sends(node: AudioNode, rev = 0.25, del = 0) {
+  trackOutput(): GainNode {
+    const out = this.ctx!.createGain();
+    out.connect(this.buses!.music);
+    this.musicOutputs.add(out);
+    return out;
+  }
+
+  private sends(out: AudioNode, node: AudioNode, rev = 0.25, del = 0) {
     const b = this.buses!;
+    if (this.musicOutputs.has(out)) return;
     if (rev > 0) {
       const g = this.ctx!.createGain();
       g.gain.value = rev;
@@ -251,7 +256,7 @@ export class AudioEngine {
     car.connect(g);
     tine.connect(tineG).connect(g);
     g.connect(lp).connect(dest);
-    this.sends(lp, opts.rev ?? 0.25, opts.del ?? 0);
+    this.sends(out, lp, opts.rev ?? 0.25, opts.del ?? 0);
     const end = t + dur + 1.5;
     for (const o of [car, mod, tine]) {
       o.start(t);
@@ -270,7 +275,7 @@ export class AudioEngine {
     const g = ctx.createGain();
     this.env(g, t, opts.attack ?? 1.2, vel / Math.max(1, freqs.length * 0.7), 1, 0.9, 1.6, dur);
     g.connect(lp).connect(out);
-    this.sends(lp, opts.rev ?? 0.45);
+    this.sends(out, lp, opts.rev ?? 0.45);
     const end = t + dur + 2.5;
     for (const f of freqs) {
       for (const det of [-7, 0, 7]) {
@@ -293,12 +298,13 @@ export class AudioEngine {
     const src = ctx.createBufferSource();
     src.buffer = this.ks(f, opts.len ?? 1.6, opts.bright ?? 0.5, opts.damp ?? 0.996);
     const g = ctx.createGain();
-    g.gain.value = 0.5 * vel;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.42 * vel, t + 0.004);
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';
     lp.frequency.value = opts.cutoff ?? 6000;
     src.connect(g).connect(lp).connect(this.panner(out, opts.pan ?? 0));
-    this.sends(lp, opts.rev ?? 0.2, opts.del ?? 0);
+    this.sends(out, lp, opts.rev ?? 0.2, opts.del ?? 0);
     src.start(t);
   }
 
@@ -335,7 +341,7 @@ export class AudioEngine {
     const dest = this.panner(out, opts.pan ?? 0);
     const sum = ctx.createGain();
     sum.connect(dest);
-    this.sends(sum, opts.rev ?? 0.35, opts.del ?? 0);
+    this.sends(out, sum, opts.rev ?? 0.35, opts.del ?? 0);
     const nyquist = ctx.sampleRate / 2;
     for (const [ratio, amp, decay] of partials) {
       // Partials above Nyquist would alias (and warn); high notes just lose them.
@@ -384,7 +390,7 @@ export class AudioEngine {
     const g = ctx.createGain();
     this.env(g, t, 0.06, 0.18 * vel, 0.3, 0.9, 0.5, dur);
     g.connect(out);
-    this.sends(g, 0.6);
+    this.sends(out, g, 0.6);
     for (const [r, a] of [
       [0.5, 0.6],
       [1, 1],
@@ -412,7 +418,7 @@ export class AudioEngine {
     bp.frequency.value = f * 3;
     bp.Q.value = 0.8;
     g.connect(bp).connect(out);
-    this.sends(bp, 0.25);
+    this.sends(out, bp, 0.25);
     const lfo = ctx.createOscillator();
     lfo.frequency.value = 5.5;
     const lfoG = ctx.createGain();
@@ -459,7 +465,8 @@ export class AudioEngine {
     const g = ctx.createGain();
     o.frequency.setValueAtTime(220, t);
     o.frequency.exponentialRampToValueAtTime(160, t + 0.08);
-    g.gain.setValueAtTime(0.35 * vel, t);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.35 * vel, t + 0.003);
     g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
     o.connect(g).connect(out);
     o.start(t);
@@ -476,7 +483,8 @@ export class AudioEngine {
     o.type = 'square';
     o.frequency.value = 1750;
     const g = ctx.createGain();
-    g.gain.setValueAtTime(0.18 * vel, t);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.18 * vel, t + 0.003);
     g.gain.exponentialRampToValueAtTime(0.0001, t + 0.035);
     const bp = ctx.createBiquadFilter();
     bp.type = 'bandpass';
@@ -511,7 +519,8 @@ export class AudioEngine {
     g.gain.linearRampToValueAtTime(vol, t + 0.003);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     src.connect(f).connect(g).connect(this.panner(out, pan));
-    if (rev) this.sends(g, rev);
+    if (rev) this.sends(out, g, rev);
+    src.loop = true;
     src.start(t, Math.random() * 1.5);
     src.stop(t + dur + 0.05);
   }
@@ -528,7 +537,7 @@ export class AudioEngine {
     g.gain.linearRampToValueAtTime(vol, t + 0.008);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(g).connect(this.panner(out, pan));
-    if (rev) this.sends(g, rev);
+    if (rev) this.sends(out, g, rev);
     o.start(t);
     o.stop(t + dur + 0.05);
   }
@@ -545,7 +554,7 @@ export class AudioEngine {
     f.Q.value = q;
     const g = ctx.createGain();
     g.gain.value = 0;
-    g.gain.setTargetAtTime(vol, ctx.currentTime, 1.2);
+    g.gain.setTargetAtTime(vol * 0.25, ctx.currentTime, 1.2);
     const lfo = ctx.createOscillator();
     lfo.frequency.value = lfoRate;
     const lg = ctx.createGain();
@@ -568,27 +577,7 @@ export class AudioEngine {
     };
   }
 
-  crackleBed(out: AudioNode, vol = 0.5): () => void {
-    const ctx = this.ctx!;
-    const src = ctx.createBufferSource();
-    src.buffer = this.crackle();
-    src.loop = true;
-    const hp = ctx.createBiquadFilter();
-    hp.type = 'highpass';
-    hp.frequency.value = 900;
-    const g = ctx.createGain();
-    g.gain.value = vol;
-    src.connect(hp).connect(g).connect(out);
-    src.start();
-    return () => {
-      try {
-        src.stop();
-      } catch {
-        /* ignore */
-      }
-      g.disconnect();
-    };
-  }
+
 }
 
 /** Note name → frequency, e.g. 'A4', 'C#3', 'Bb2'. */
