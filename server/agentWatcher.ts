@@ -31,7 +31,7 @@ const levels = new Map<string, Session['effort']>([['low','Low'], ['medium','Med
 function metadata(agent: Session, raw: unknown, effort?: unknown) {
   const model = typeof raw === 'string' && /^[\w. :/-]{1,70}$/.test(raw) ? clean(raw) : '';
   const suffix = /-(low|medium|high|xhigh|max)$/i.exec(model);
-  const level = levels.get(String(effort || suffix?.[1]).toLowerCase());
+  const level = levels.get(String(effort).toLowerCase()) ?? levels.get(suffix?.[1]?.toLowerCase() ?? "");
   if (level) agent.effort = level;
   if (!model || model.includes('[')) return;
   const base = model.slice(0, suffix?.index).replace(/^models\//,'');
@@ -64,7 +64,7 @@ export function parseLine(line: string, agent: Session) {
     const row = JSON.parse(line);
     const p = row.payload ?? row.message ?? row;
     if (row.type === 'session_meta' && (/review/i.test(String(p.thread_source)) ||
-        /auto[-_]review|\\breview\\b/i.test([p.originator,p.agent_nickname,p.agent_role,JSON.stringify(p.source)].join(' ')))) reviews.add(agent);
+        /auto[-_]review|\breview\b/i.test([p.originator,p.agent_nickname,p.agent_role,JSON.stringify(p.source)].join(' ')))) reviews.add(agent);
     metadata(agent, p.model ?? row.model ?? row.metadata?.model,
       p.effort ?? row.effort ?? p.reasoning_effort ?? p.reasoning?.effort ?? row.thinkingLevel);
     const cwd = p.cwd ?? row.cwd ?? row.projectPath;
@@ -94,7 +94,7 @@ export function parseLine(line: string, agent: Session) {
     if (p.type === 'function_call' || row.type === 'TOOL_CALL') append(activity(p.name ?? row.toolName));
     if (row.type === 'PLANNER_RESPONSE' || row.type === 'MODEL_RESPONSE') {
       const body = row.content ?? row.response ?? row.text;
-      const calls = row.tool_calls ?? row.toolCalls ?? body?.tool_calls;
+      const calls = row.tool_calls ?? row.toolCalls ?? body?.tool_calls ?? body?.toolCalls;
       if (Array.isArray(calls)) for (const tool of calls) append(activity(tool?.name ?? tool?.function?.name));
       if (typeof body === 'string') append(body);
       else for (const part of Array.isArray(body) ? body : [body]) {

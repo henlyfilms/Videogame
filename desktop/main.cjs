@@ -8,7 +8,7 @@
  * relaunches the app so the freshly downloaded bundle is the one that loads.
  */
 
-const { app, BrowserWindow, Menu, dialog, ipcMain, net, protocol, shell } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, net, protocol, shell, utilityProcess } = require('electron');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { createUpdater } = require('./updater.cjs');
@@ -72,6 +72,7 @@ async function check() {
 
 /** Quit and reopen the app. Used after installing, and by the "Restart" button. */
 function restart() {
+  localServer?.kill();
   app.relaunch();
   app.exit(0);
 }
@@ -247,7 +248,7 @@ function createWindow() {
     minWidth: 900,
     minHeight: 600,
     title: 'Marion HQ',
-    backgroundColor: '#f6f7fb',
+    backgroundColor: '#0d0f14',
     show: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -286,9 +287,34 @@ app.on('second-instance', () => {
   }
 });
 
+// Bind only to this Mac. A separately managed server on 8787 keeps ownership.
+// Only pass the user's home and explicit server options to the utility process.
+let localServer;
+function startOffice() {
+  const root = app.isPackaged ? process.resourcesPath : __dirname;
+  const child = utilityProcess.fork(path.join(root, 'local', 'server.mjs'), [], {
+    serviceName: 'Marion HQ local server',
+    env: { HOME: app.getPath('home'), NODE_ENV: 'production', HOST: '127.0.0.1', PORT: '8787',
+      SERVER_MODE: 'hq', MYSTERY_STATIC: active.dir, MYSTERY_AUTOSTART: '1' },
+  });
+  localServer = child;
+  child.on('exit', code => {
+    if (localServer === child) {
+      localServer = undefined;
+      if (code) console.warn('[marion] local server exited, checking for an existing local host');
+    }
+  });
+}
+app.on('before-quit', () => {
+  const child = localServer;
+  localServer = undefined;
+  child?.kill();
+});
+
 app.whenReady().then(() => {
   active = updater.activeBundle();
   console.log(`[marion] shell ${app.getVersion()} · bundle ${active ? `${active.info.build} (${active.source})` : 'MISSING'}`);
+  if (active) startOffice();
   serveBundle();
   buildMenu();
   createWindow();

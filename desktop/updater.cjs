@@ -181,12 +181,16 @@ function createUpdater(opts) {
    */
   async function install(latest, onProgress) {
     if (!latest || !latest.zipUrl) throw new Error('Nothing to install.');
+    if (!Number.isSafeInteger(latest.build) || latest.build < 1 || latest.tag !== `build-${latest.build}`) {
+      throw new Error('Unexpected update tag or build number.');
+    }
+    if (!/^[a-f0-9]{64}$/i.test(latest.sha256 || '')) throw new Error('Missing or invalid update checksum.');
     fs.mkdirSync(bundlesDir, { recursive: true });
     const work = fs.mkdtempSync(path.join(root, 'incoming-'));
     try {
       const zip = path.join(work, 'web.zip');
       const sha = await download(latest.zipUrl, zip, latest.size, onProgress);
-      if (latest.sha256 && sha !== latest.sha256) throw new Error('Downloaded update is corrupted (checksum mismatch). Please try again.');
+      if (sha !== latest.sha256.toLowerCase()) throw new Error('Downloaded update is corrupted (checksum mismatch). Please try again.');
 
       onProgress?.({ phase: 'installing', fraction: 1 });
       const unpacked = path.join(work, 'web');

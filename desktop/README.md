@@ -14,7 +14,7 @@ version and restarts the app.
 ## Updating
 
 - Click **Update** (download icon, top-right of the HQ). When a new build is out the
-  button turns blue with a dot (the app checks quietly every 30 minutes).
+  notification LED lights up (the app checks quietly every 30 minutes).
 - **Update & Restart** downloads the new build, checks its SHA-256, installs it and
   relaunches Marion HQ on the new version. Your settings (theme, speed, etc.) are kept.
 - **Restart** pulls any update and relaunches, or just restarts if you're current.
@@ -28,11 +28,13 @@ Safety nets:
 
 ## Marion Mystery in the Mac app
 
-Open Mystery from the HQ (the Arcade wing). **Quick Play vs Marion Bots**, Freeplay and the
-tutorial run entirely inside the app, offline. Online rooms (Create / Join / Browse) need the
-Mystery game server: run `npm run start:server` on this Mac, and the app connects to it at
-`ws://localhost:8787/mystery`. iPhones on the same Wi-Fi join through the LAN address that
-command prints (see `docs/mystery/HOSTING.md`).
+Open the game library in HQ to play Mystery. Solo play works offline.
+Shell 1.1.0 starts the signed local server on loopback at port 8787 for
+live desks and multiplayer. It closes its own server on quit. To use a
+separately managed LAN host, start that server first following
+[hosting instructions](../docs/mystery/HOSTING.md). A web update from
+1.0.0 includes the CRT interface but installing the 1.1.0 app is required
+for automatic server startup.
 
 The same server lets your real Marion agents join and play (MCP game controls at
 `http://localhost:8787/mcp?agent=kanye`, or `npm run agents`) and publish what they are working
@@ -69,7 +71,7 @@ app will tell users to download the new `.dmg`.
 ## Local development
 
 ```bash
-npm run build                # in the repo root
+VITE_APP_MODE=hq npm run build  # in the repo root
 cd desktop
 npm install
 npm run stage                # copy ../dist → web/ (build 0 = "local")

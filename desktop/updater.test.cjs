@@ -135,11 +135,13 @@ test('check → install → next launch loads the downloaded bundle', async (t) 
 test('corrupted download is rejected and nothing changes', async (t) => {
   const { tmp, builtinDir, userDataDir } = setup(t);
   const release = {};
-  publish(release, tmp, 9, { sha256: 'deadbeef' });
+  publish(release, tmp, 9, { sha256: 'deadbeef'.repeat(8) });
   const { server, apiBase } = await fakeGitHub(release);
   t.after(() => server.close());
   const u = createUpdater({ userDataDir, builtinDir, repo: 'o/r', shellVersion: '1.0.0', apiBase });
   const s = await u.check();
+  await assert.rejects(u.install({ ...s.latest, sha256: null }), /checksum/);
+  await assert.rejects(u.install({ ...s.latest, tag: 'build-7' }), /tag/);
   await assert.rejects(u.install(s.latest), /checksum/);
   assert.equal(u.activeBundle().source, 'builtin');
 });

@@ -1,7 +1,7 @@
 {
   "name": "marion-hq-desktop",
   "productName": "Marion HQ",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Marion HQ for macOS \u2014 self-updating desktop shell for the Marion HQ game.",
   "private": true,
   "main": "main.cjs",
@@ -15,7 +15,7 @@
     "repo": "henlyfilms/Videogame"
   },
   "scripts": {
-    "stage": "node scripts/stage-web.mjs",
+    "stage": "node scripts/stage-web.mjs && node scripts/stage-server.mjs",
     "pack:web": "node scripts/pack-web.mjs",
     "start": "electron .",
     "dist:mac": "electron-builder --mac --universal --publish never",
@@ -40,6 +40,7 @@
       "package.json"
     ],
     "extraResources": [
+      { "from": "local", "to": "local" },
       {
         "from": "web",
         "to": "web"
