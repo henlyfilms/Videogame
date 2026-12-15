@@ -54,7 +54,7 @@ const NUM_LABELS: Partial<Record<NumKey, [string, (v: number) => string]>> = {
 };
 
 const BOOL_LABELS: Partial<Record<BoolKey, string>> = {
-  knifeThrow: 'Murderer can throw the knife',
+  unlimitedBattery: 'Unlimited flashlight battery',
   gunDrop: 'Gun drops when the Sheriff dies (Hero pickup)',
   visualTasks: 'Visual tasks',
   anonymousVotes: 'Anonymous votes',
@@ -79,17 +79,26 @@ const BOOL_LABELS: Partial<Record<BoolKey, string>> = {
 const GROUPS: { title: string; nums: NumKey[]; bools: BoolKey[]; enums?: (keyof Settings)[]; when?: (s: Settings) => boolean }[] = [
   { title: 'Match', nums: ['maxPlayers', 'durationMin', 'bots'], bools: [], enums: ['timerOutcome', 'botDifficulty', 'privacy'] },
   { title: 'Movement & vision', nums: ['playerSpeed', 'crewVision', 'murdererVision', 'lightsVision'], bools: [] },
-  { title: 'Weapons', nums: ['killCooldown', 'gunCooldown'], bools: ['knifeThrow', 'gunDrop'], enums: ['killDistance', 'misfire'] },
+  { title: 'Weapons', nums: ['killCooldown', 'gunCooldown'], bools: ['gunDrop'], enums: ['murdererWeapon', 'sheriffWeapon', 'taserMode', 'killDistance', 'misfire'] },
   { title: 'Tasks', nums: ['tasksCommon', 'tasksShort', 'tasksLong'], bools: ['visualTasks'], enums: ['taskBar'] },
   { title: 'Meetings', nums: ['emergencyMeetings', 'emergencyCooldown', 'discussionTime', 'votingTime'], bools: ['anonymousVotes', 'confirmEjects', 'allowSkip'], when: (s) => s.mode !== 'hideseek' },
   { title: 'Sabotage', nums: ['criticalTimer', 'sabotageCooldown'], bools: ['sabLights', 'sabComms', 'sabDoors', 'sabMeltdown', 'sabPressure'], when: (s) => s.mode !== 'hideseek' },
-  { title: 'Lights Out', nums: ['flashlightAngle', 'flashlightRange', 'batterySeconds', 'rechargeRate', 'batteryPickups', 'darkVision', 'blackoutCooldown'], bools: ['killFlicker'], when: (s) => s.mode === 'lightsout' },
+  { title: 'Lights Out', nums: ['flashlightAngle', 'flashlightRange', 'batterySeconds', 'rechargeRate', 'batteryPickups', 'darkVision', 'blackoutCooldown'], bools: ['unlimitedBattery', 'killFlicker'], when: (s) => s.mode === 'lightsout' },
   { title: 'Hide & Seek', nums: ['hnsSeekers', 'hnsHideTime', 'hnsFinal', 'hnsSeekerBoost', 'hnsTaskBonus'], bools: [], when: (s) => s.mode === 'hideseek' },
   { title: 'Ghosts & chat', nums: [], bools: ['ghostTasks', 'ghostChat', 'chat', 'quickChat', 'proximityChat', 'ghostsSeeRoles'] },
   { title: 'Role rules', nums: ['poisonDelay', 'trackerSeconds', 'medicVitalsSeconds'], bools: ['accompliceKnows', 'mayorReveal'], enums: ['detectiveClue'], when: (s) => s.mode !== 'hideseek' },
 ];
 
+const ENUM_LABELS: Partial<Record<keyof Settings, string>> = {
+  murdererWeapon: 'Murderer weapon',
+  sheriffWeapon: 'Sheriff weapon',
+  taserMode: 'Taser effect',
+};
+
 const ENUM_OPTS: Partial<Record<keyof Settings, [string, string][]>> = {
+  murdererWeapon: [['melee', 'Melee Knife'], ['throw', 'Throwable Knife'], ['dual', 'Dual Knife'], ['bat', 'Heavy Bat']],
+  sheriffWeapon: [['revolver', 'Revolver'], ['plasma', 'Plasma Blaster'], ['taser', 'Taser']],
+  taserMode: [['stun', 'Stun'], ['eliminate', 'Eliminate']],
   timerOutcome: [
     ['murderers', 'Timer: murderers win'],
     ['crew', 'Timer: crew wins'],
@@ -340,14 +349,17 @@ export function MatchSettingsPanel({ room, isHost }: { room: RoomInfo; isHost: b
                   </label>
                 );
               })}
-              {g.enums?.map((k) => (
-                <select key={k} className="mm-input" disabled={disabled} value={String(s[k])} onChange={(e) => patch({ [k]: e.target.value } as Partial<Settings>)} style={{ marginTop: 6, minHeight: 38 }}>
+              {g.enums?.filter((k) => k !== 'taserMode' || s.sheriffWeapon === 'taser').map((k) => (
+                <label key={k} style={{ display: 'block', marginTop: 6, fontSize: '0.9em' }}>
+                  {ENUM_LABELS[k]}
+                  <select aria-label={ENUM_LABELS[k] ?? k} className="mm-input" disabled={disabled} value={String(s[k])} onChange={(e) => patch({ [k]: e.target.value } as Partial<Settings>)} style={{ width: '100%', minHeight: 38 }}>
                   {ENUM_OPTS[k]?.map(([v, l]) => (
                     <option key={v} value={v}>
                       {l}
                     </option>
                   ))}
-                </select>
+                  </select>
+                </label>
               ))}
               {g.bools.map((k) => (
                 <label key={k} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '5px 0', fontSize: '0.9em', cursor: disabled ? 'default' : 'pointer' }}>
