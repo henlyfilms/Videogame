@@ -363,3 +363,10 @@ function prettyReason(r: string): string {
   };
   return map[r] ?? r.charAt(0).toUpperCase() + r.slice(1);
 }
+
+/** There is deliberately no sandbox message in the network protocol. */
+export function localPractice() {
+  if (!(transport instanceof LocalTransport)) return;
+  const r=transport.srv?.rooms.values().next().value;
+  return r?.practice?r:undefined;
+}

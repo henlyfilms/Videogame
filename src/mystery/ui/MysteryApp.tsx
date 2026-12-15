@@ -15,6 +15,9 @@ import { normalizeCode, isValidCode } from '../net/protocol';
 import { sfx } from '../audio/sfx';
 import { BerryAvatar, MIcon } from './common';
 import { EnergySlash, starfield, useViewport } from './kit';
+import { playground, lab } from '../client/playground';
+import { restartLab, updateLab, labCommand, pumpLab } from '../client/labController';
+import { SandboxPanel } from './SandboxPanel';
 import { GameView } from './GameView';
 import { Hud } from './Hud';
 import { BrowseScreen, HowToScreen, JoinScreen, ProfileScreen, SettingsScreen, TitleScreen } from './Menus';
@@ -201,7 +204,11 @@ function MatchScreen() {
       {snap.phase === 'eject' && snap.eject && <EjectOverlay snap={snap} settings={settings} />}
       {snap.phase === 'ended' && snap.result && <ResultsScreen snap={snap} />}
       <DeathCinematic />
-      {snap.phase === 'play' && <TutorialCoach />}
+      {snap.phase === 'play' && !playground && <TutorialCoach />}
+      {playground && room.practice && <SandboxPanel options={{...lab}} update={updateLab} command={labCommand}
+        telemetry={`x ${snap.you.pos.x.toFixed(2)}  y ${snap.you.pos.y.toFixed(2)}  z ${snap.you.z.toFixed(2)}
+vz ${snap.you.vz.toFixed(2)}  floor ${snap.you.floor}  ${snap.you.grounded?'grounded':'airborne'}
+collidingProp ${snap.you.collidingProp??'—'}`}/>}
     </div>
   );
 }
@@ -247,11 +254,17 @@ export function MysteryApp({ onExit }: { onExit?: () => void }) {
 
   useEffect(() => wireInput(), []);
   useEffect(() => installDebugHook(), []);
+  useEffect(()=>{
+    if(!playground)return;
+    const timer=setTimeout(restartLab,0);
+    const interval=setInterval(pumpLab,32);
+    return ()=>{clearTimeout(timer);clearInterval(interval);};
+  },[]);
   // Invite links: ?room=CODE jumps straight into the room.
   useEffect(() => {
     try {
       const code = normalizeCode(new URLSearchParams(location.search).get('room') ?? '');
-      if (isValidCode(code)) joinRoom(code);
+      if (!playground && isValidCode(code)) joinRoom(code);
     } catch {
       /* ignore */
     }

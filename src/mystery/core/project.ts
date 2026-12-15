@@ -59,6 +59,7 @@ export interface PublicPlayer {
 }
 
 export interface YouState extends Elevation {
+  climbing?:boolean;
   stunned: number;
   emergencyCooldown: number;
   emergencyIn: number;
@@ -307,7 +308,7 @@ export function project(st: MatchState, ctx: MatchCtx, viewerId: string, opts: P
     alive: viewer.alive,
     pos: rv(viewer.pos),
     z: viewer.z, vz: viewer.vz, grounded: viewer.grounded, floor: viewer.floor, coyote: viewer.coyote, buffered: viewer.buffered,
-    landed: viewer.landed, collidingProp: viewer.collidingProp, stunned: Math.max(0,viewer.stunnedUntil-st.t),
+    landed: viewer.landed, collidingProp: viewer.collidingProp, climbing:!!viewer.transit, stunned: Math.max(0,viewer.stunnedUntil-st.t),
     emergencyCooldown: Math.max(0,st.emergencyReadyAt-st.t), emergencyIn: Math.max(0,(st.siren?.ends??0)-st.t),
     facing: r2(viewer.facing),
     tasks: commsDown ? [] : viewer.tasks.map((t) => ({ ...t, stations: [...t.stations], fake: fakeTasks })),

@@ -1,3 +1,4 @@
+import { DebugLines } from './wire';
 import { Hands, beam, equipped } from './equipment';
 /**
  * 3D view (Three.js): third-person follow camera with wall collision or
@@ -115,6 +116,7 @@ function pickQuality(pref: Prefs['quality']): Quality {
 
 export class ThreeDView implements ViewRenderer {
   private renderer: THREE.WebGLRenderer;
+  private wires?:DebugLines;
   private scene = new THREE.Scene();
   private camera: THREE.PerspectiveCamera;
   private hemi: THREE.HemisphereLight;
@@ -792,6 +794,10 @@ export class ThreeDView implements ViewRenderer {
       this.beacon.position.set(button.x,2,button.y);
       this.beacon.intensity=timer.remaining?20+12*(rm?0:Math.sin(f.t*10)):0;
     }else {if(this.clock)this.clock.visible=false;this.beacon.intensity=0;}
+    if(f.wire){
+      if(!this.wires){this.wires=new DebugLines();this.scene.add(this.wires.mesh);}
+      this.wires.update(f);
+    }else if(this.wires){this.wires.dispose();this.wires=undefined;}
     this.renderer.render(this.scene, this.camera);
     if(this.mode==='fp'&&localPlayer){
       const action=Math.max(0,1-(now-(this.actions.get(localPlayer.id)??-9999))/420);
@@ -1166,6 +1172,7 @@ export class ThreeDView implements ViewRenderer {
     this.arrowGeo?.dispose();
     this.arrowMat.dispose();
     for (const m of [this.inkHull, this.killHull, this.inkMats.thin, this.killMats.thin, this.arrowInk]) m.dispose();
+    this.wires?.dispose();
     this.hands.dispose();
     if(this.clock)disposeSprite(this.clock);
     for(const b of this.beams.values()){b.geometry.dispose();b.material.dispose();}

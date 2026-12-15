@@ -1,3 +1,4 @@
+import { lab, playground } from './playground';
 import { beamMist, hazeAt } from '../core/haze';
 /**
  * Builds the per-frame render description shared by the 2D and 3D views from
@@ -100,7 +101,7 @@ export function buildFrame(opts: {
   const me = s.you;
   const night = MODES[s.mode].flashlights;
   const vision=clientVision(s,room.settings);
-  const haze=vision.cone?beamMist(map,local.pos,vision.cone.dir,vision.cone.range):hazeAt(map,local.pos);
+  const haze=playground?lab.fog:vision.cone?beamMist(map,local.pos,vision.cone.dir,vision.cone.range):hazeAt(map,local.pos);
   if(vision.cone)vision.cone.range*=1-0.28*haze;
   for (const p of s.players) {
     const isMe = p.id === pid;
@@ -169,7 +170,7 @@ export function buildFrame(opts: {
     litLanterns: new Set(s.litLanterns),
     highlight: ctx.highlight,
     near: ctx.near,
-    vision, haze, emergency: { cooldown:me.emergencyCooldown, remaining:me.emergencyIn, duration:room.settings.emergencyCooldown },
+    vision, haze, wire:playground&&lab.wire, emergency: { cooldown:me.emergencyCooldown, remaining:me.emergencyIn, duration:room.settings.emergencyCooldown },
     gear:room.settings,
     night,
     lightsSabotaged: s.sabotage.active === 'lights' && me.team !== 'murderers',

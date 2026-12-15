@@ -325,7 +325,7 @@ export function Hud({ snap, settings }: { snap: Snapshot; settings: Settings }) 
   return (
     <div className="mmh" data-team={you.team} data-ghost={isGhost}>
       {countdown>0&&<div role="alert" style={{position:'absolute',top:'37%',width:'100%',textAlign:'center',font:'bold clamp(24px,4vw,62px) Oswald',color:'#fff0aa',background:'#a82021dd',padding:'12px 0'}}>EMERGENCY MEETING IN {countdown}</div>}
-      {you.stunned>0&&<div className="mmh-notice warn">Stunned · {Math.ceil(you.stunned)}</div>}
+      {you.stunned>0&&<div className="mmh-notice warn">{you.climbing?'Changing floor':'Stunned'} · {Math.ceil(you.stunned)}</div>}
       {coarse&&you.alive&&<button className="mm-btn mm-pill" style={{position:'absolute',bottom:'12%',left:'44%',pointerEvents:'auto'}} onClick={()=>doAction('jump')}>Jump</button>}
       {coarse && snap.phase === 'play' && !taskStation && (
         <div style={{ pointerEvents: 'auto' }}>

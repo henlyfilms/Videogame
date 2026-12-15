@@ -1,3 +1,4 @@
+import { collisionLines } from '../client/wire';
 /**
  * 2D (simplified) view: top-down 2.5D canvas renderer for the waiting room
  * and matches. Baked map chunks, y-sorted berries, visibility-polygon fog of
@@ -45,6 +46,7 @@ export interface DrawPlayer {
 
 export interface FrameData {
   haze?:number;
+  wire?:boolean;
   gear?:import('../core/settings').Settings;
   emergency?:{cooldown:number;remaining:number;duration:number};
   mode: 'lobby' | 'match';
@@ -704,6 +706,15 @@ export class Renderer2D {
       ctx.arc(f.trackPos.x * s, f.trackPos.y * s, s * 0.7, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
+    }
+    if(f.wire){
+      ctx.lineWidth=1.6;
+      collisionLines(f,(x,y,_z,u,v,_w,c)=>{
+        ctx.strokeStyle='#'+c.toString(16).padStart(6,'0');
+        ctx.beginPath();ctx.moveTo(x*s,y*s);ctx.lineTo(u*s,v*s);ctx.stroke();
+      });
+      ctx.fillStyle='#ffe55a';ctx.font='bold 12px monospace';ctx.textAlign='center';
+      for(const p of f.map.def.props)if(p.solid&&inView(p))ctx.fillText(String(p.topZ),p.x*s,p.y*s);
     }
     ctx.restore();
     // Lighting / fog of war.
