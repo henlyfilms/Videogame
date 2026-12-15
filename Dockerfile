@@ -1,21 +1,19 @@
-# Marion Mystery / Marion HQ — one container serves the built client and the
-# authoritative WebSocket game server (port 8787).
 FROM node:22-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
-RUN npm run build
+RUN VITE_APP_MODE=public-mystery npm run build
+RUN ./node_modules/.bin/esbuild server/index.ts --bundle --platform=node --packages=external --format=esm --minify-syntax --define:process.env.SERVER_MODE='"public-mystery"' --outfile=build/server/index.js
 
 FROM node:22-alpine
 WORKDIR /app
-ENV NODE_ENV=production PORT=8787 HOST=0.0.0.0
+ENV NODE_ENV=production SERVER_MODE=public-mystery PORT=8787 HOST=0.0.0.0
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 COPY --from=build /app/dist ./dist
-COPY --from=build /app/server ./server
-COPY --from=build /app/src ./src
-COPY --from=build /app/tsconfig.json ./
+COPY --from=build /app/build/server/index.js ./server/index.js
+USER node
 EXPOSE 8787
 HEALTHCHECK CMD wget -qO- http://127.0.0.1:8787/healthz || exit 1
-CMD ["npx", "tsx", "server/index.ts"]
+CMD ["node", "server/index.js"]

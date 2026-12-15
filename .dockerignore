@@ -3,3 +3,6 @@ dist
 .git
 .claude
 docs/art-passes
+**/.env
+**/.env.*
+.codex
