@@ -388,6 +388,8 @@ export class Room {
         p.role = host ? this.practice : 'crewmate';
         p.team = teamOf(p.role);
         p.hasGun = p.role === 'sheriff';
+        p.flashlightOn = st.modeId==='lightsout' && p.team!=='murderers';
+        p.battery = 1;
         p.killCd = host ? 0 : p.killCd;
         p.emergencyLeft = 9;
       }
