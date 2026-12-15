@@ -22,10 +22,12 @@ try {
    await shot('pedestal');
    await expect(readout).toContainText('Emergency 0s',{timeout:90000});
    await p.keyboard.press('KeyE');
+   let siren;
    for(const n of [3,2,1]) {
      await expect(readout).toContainText('Emergency in '+n);
-     if(n===2)await shot('siren');
+     if(n===2)siren=shot('siren');
    }
+   await siren;
    await expect(p.getByText('Emergency Meeting',{exact:true}).first()).toBeVisible();
    console.log(view,'visible cooldown, clear arrival, 3-2-1, meeting passed');
    await btn('Restart game').click();

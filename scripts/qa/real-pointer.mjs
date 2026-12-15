@@ -5,11 +5,13 @@ const base=process.env.BASE || 'http://127.0.0.1:8875';
 const output=process.env.QA_OUT || '/tmp/marion-pointer';
 await mkdir(output,{recursive:true});
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH || undefined,
-  args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+  args:process.platform === 'darwin' && !process.env.QA_SOFTWARE_GL
+    ? ['--use-gl=angle','--use-angle=metal','--ignore-gpu-blocklist']
+    : ['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 try {
   for (const view of ['2d','3d-tp','3d-fp']) {
     if(process.env.ONLY && view!==process.env.ONLY)continue;
-    const p=await browser.newPage({viewport:{width:960,height:610}});
+    const p=await browser.newPage({viewport:{width:960,height:610},deviceScaleFactor:0.75});
     const btn=name=>p.getByRole('button',{name,exact:true});
     const click=name=>btn(name).click();
     const panel=p.locator('.sandbox-panel');

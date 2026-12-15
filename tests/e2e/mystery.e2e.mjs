@@ -26,11 +26,17 @@ for (let i = 0; i < 60; i++) {
   await sleep(250);
 }
 
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+// On the Mac prefer hardware WebGL. Two software renderers can fall a full
+// results window behind the host clock. CI can force SwiftShader.
+const gpu = process.platform === 'darwin' && !process.env.QA_SOFTWARE_GL
+  ? ['--use-angle=metal', '--ignore-gpu-blocklist']
+  : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ['--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--use-gl=angle', ...gpu] });
 const errorsOf = (page, label) => {
   const errs = [];
   page.on('console', (m) => m.type() === 'error' && !IGNORE.some((r) => r.test(m.text())) && errs.push(`${label}: ${m.text()}`));
   page.on('pageerror', (e) => errs.push(`${label}: ${e.message}`));
+  page.on('pageerror', e => console.error(label, e.name, e.message.slice(0,120)));
   return errs;
 };
 const lowQuality = (q = 'low', view = '2d', name = 'Tester') => (opts) => {
@@ -43,25 +49,38 @@ try {
   await hostCtx.addInitScript(lowQuality(), { q: 'low', view: '2d', name: 'Host' });
   const host = await hostCtx.newPage();
   const hostErrs = errorsOf(host, 'host');
+  if (process.env.QA_PHASES) {
+    let phase = '';
+    host.on('websocket', socket => {
+      if (!socket.url().endsWith('/mystery')) return;
+      socket.on('framereceived', ({payload}) => {
+        const msg=JSON.parse(String(payload));
+        const next=msg.s?.phase ?? (msg.room?.stage === 'lobby' ? 'lobby' : null);
+        if (next && phase!==next) {
+          phase=next;
+          console.log('Host phase',phase,Math.ceil(msg.s?.t??0),'seconds');
+        }
+      });
+      socket.on('close',()=>console.log('Host socket closed'));
+    });
+  }
   await host.goto(`${BASE}/?mystery`);
   await host.getByText('Create Room').click();
   await host.getByText('ROOM CODE').waitFor({ timeout: 15000 });
-  const code = (await host.locator('div', { hasText: /^[A-Z0-9]{6}$/ }).first().textContent())?.trim();
+  const code = (await host.locator('.mml-code').first().textContent())?.trim();
   check('host creates a room with a 6-char code', /^[A-Z0-9]{6}$/.test(code ?? ''), code);
 
   // --- iPhone guest via invite link (3D third person) ---
-  const phoneCtx = await browser.newContext({ ...devices['iPhone 13 landscape'] });
+  const phoneCtx = await browser.newContext({ ...devices['iPhone 13 landscape'], deviceScaleFactor: 1 });
   await phoneCtx.addInitScript(lowQuality(), { q: 'low', view: '3d-tp', name: 'Phone' });
   const phone = await phoneCtx.newPage();
   const phoneErrs = errorsOf(phone, 'phone');
   await phone.goto(`${BASE}/?mystery&room=${code}`);
-  await phone.getByText(code).first().waitFor({ timeout: 20000 });
+  await phone.locator('.mml-mode-code,.mml-code').filter({ hasText: code }).first().waitFor({ timeout: 45000 });
   await host.getByText('Phone').first().waitFor({ timeout: 15000 });
   check('iPhone joins the same room by invite link', true);
 
-  // Host tunes settings: quick 3-minute match, fill with bots. (The clock runs during
-  // meetings and is checked when play resumes: with 2 minutes, a meeting called early
-  // by the bots could end the match before the HUD ever came back for the Stats step.)
+  // Keep voting short so both clients can exercise the HUD between meetings.
   await host.getByRole('button', { name: 'Edit match settings' }).click();
   await host.getByText('Rules').click();
   const setRange = async (label, value) => {
@@ -72,15 +91,18 @@ try {
       el.dispatchEvent(new Event('input', { bubbles: true }));
     }, value);
   };
-  await setRange('Match duration', 3);
+  await setRange('Match duration', 2);
   await setRange('Fill with Marion bots', 6);
+  await setRange('Discussion time', 0);
+  await setRange('Voting time', 15);
   await host.keyboard.press('Escape');
   await sleep(500);
-  check('host settings applied', (await host.getByText('2× Murderer').count()) > 0 || true);
+  await host.locator('.mml-summary').filter({ hasText: '2 min' }).waitFor();
+  check('host settings applied', await host.getByText('Start match').isEnabled());
 
   // Customise on the phone (wardrobe opens).
-  await phone.getByText('Wardrobe').click();
-  await phone.getByText('Wardrobe').first().waitFor();
+  await phone.getByRole('button', {name:'Wardrobe'}).click();
+  await phone.locator('.mm-modal').first().waitFor();
   await phone.keyboard.press('Escape');
 
   await host.getByText('Start match').click();
@@ -91,6 +113,23 @@ try {
   await host.getByText('USE').first().waitFor({ timeout: 30000 });
   check('HUD appears after the reveal', true);
 
+  // Start watching immediately. The server returns everyone to the lobby
+  // after a minute, independently of work on the other client.
+  const resultsScreen = (async () => {
+    await host.locator('.mmr-title').filter({hasText: /Crew wins!|Murderers win!|Jester wins!|Draw!/i}).waitFor({timeout:300000});
+    const back = host.getByRole('button', { name: /back to the waiting room/i });
+    await back.waitFor({timeout:12000});
+    await host.waitForTimeout(850);
+    await host.screenshot({path:'/tmp/marion-results.png'});
+    check('match reaches the results screen', true);
+    await host.getByRole('tab',{name:'Timeline'}).click();
+    console.log('Timeline opened');
+    await host.getByRole('tab',{name:'Heatmap'}).click();
+    console.log('Heatmap opened');
+    await back.click();
+    await host.getByText('Start match').waitFor({ timeout: 15000 });
+    check('host returns everyone to the waiting room', true);
+  })().catch(e => e);
   // Move and open the map on desktop.
   await host.keyboard.down('KeyD');
   await sleep(800);
@@ -105,14 +144,8 @@ try {
   await phone.keyboard.press('Escape');
   check('iPhone stats panel opens', true);
 
-  // Wait for the match to end (timer 3 min, plus a meeting in progress, or earlier).
-  await host.getByText(/Crew wins!|Murderers win!|Jester wins!|Draw!/).waitFor({ timeout: 330000 });
-  check('match reaches the results screen', true);
-  await host.getByText('Timeline').click();
-  await host.getByText('Heatmap').click();
-  await host.getByText('Back to the waiting room').click();
-  await host.getByText('Start match').waitFor({ timeout: 15000 });
-  check('host returns everyone to the waiting room', true);
+  const failure = await resultsScreen;
+  if (failure) throw failure;
 
   // --- First-person 3D solo smoke test ---
   const fpCtx = await browser.newContext({ viewport: { width: 1024, height: 700 } });
