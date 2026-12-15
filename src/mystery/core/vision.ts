@@ -84,6 +84,7 @@ export function canSee(
   to: Vec2,
   target?: PlayerState,
   closed: ReadonlySet<string> = closedDoors(st),
+  targetZ=target?.z??0,
 ): boolean {
   const v = visionShape(st, s, viewer);
   if (v.all) return true;
@@ -98,7 +99,7 @@ export function canSee(
     else if (d <= BASE_VISION && litByWorld(st, m, to)) candidate = true;
   }
   if (!candidate) return false;
-  return clearDeck(m,viewer.pos,viewer.z,to,target?.z??0) && lineOfSight(m, viewer.pos, to, closed);
+  return clearDeck(m,viewer.pos,viewer.z,to,targetZ) && lineOfSight(m, viewer.pos, to, closed);
 }
 
 /** Positions visible through security cameras (+ a lookout's portable cam). */

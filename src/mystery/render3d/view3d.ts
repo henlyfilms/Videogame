@@ -582,7 +582,7 @@ export class ThreeDView implements ViewRenderer {
         this.scene.add(this.gunMesh);
       }
       this.gunMesh.visible = true;
-      this.gunMesh.position.set(f.gunDrop.x, 0.45 + Math.sin(now / 300) * 0.08, f.gunDrop.y);
+      this.gunMesh.position.set(f.gunDrop.x, (f.gunDrop.z??0)+0.45 + Math.sin(now / 300) * 0.08, f.gunDrop.y);
       this.gunMesh.rotation.y = now / 600;
     } else if (this.gunMesh) this.gunMesh.visible = false;
     const liveKnives = new Set(f.projectiles.map((p) => p.id));

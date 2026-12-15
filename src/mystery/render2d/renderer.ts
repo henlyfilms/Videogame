@@ -56,7 +56,7 @@ export interface FrameData {
   players: DrawPlayer[];
   bodies: { id: string; cosmetics: Cosmetics; pos: Vec2; playerId?:string; z?:number }[];
   projectiles: { id: string; pos: Vec2; dir: Vec2; kind?:'plasma'|'throw'; stuck?:boolean; z?:number }[];
-  gunDrop: Vec2 | null;
+  gunDrop: (Vec2 & {z?:number}) | null;
   batteries: { id: string; pos: Vec2 }[];
   closedDoors: ReadonlySet<string>;
   litLanterns: ReadonlySet<string>;
@@ -566,7 +566,7 @@ export class Renderer2D {
           ctx.fillRect(bat.pos.x * s - s * 0.06, bat.pos.y * s - s * 0.56 + bob, s * 0.12, s * 0.07);
         },
       });
-    if (f.gunDrop) {
+    if (f.gunDrop && (f.gunDrop.z??0)===level*3.2) {
       const g = f.gunDrop;
       ents.push({
         y: g.y,

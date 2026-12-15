@@ -412,7 +412,7 @@ export interface MatchState {
   order: string[];
   bodies: Body[];
   projectiles: Projectile[];
-  gunDrop: Vec2 | null;
+  gunDrop: (Vec2 & {z?:number}) | null;
   meeting: MeetingState | null;
   lastEject: EjectResult | null;
   sabotage: SabotageState;

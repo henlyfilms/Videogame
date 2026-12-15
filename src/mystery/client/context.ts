@@ -91,8 +91,8 @@ export function computeContext(snap: Snapshot | null, map: CompiledMap, settings
       else if (((k === 'meltdownA' || k === 'meltdownB') && sab === 'meltdown') || ((k === 'pressureA' || k === 'pressureB') && sab === 'pressure'))
         add({ kind: 'critical', id: st.id, station: k, label: 'Hold to fix', pos: st });
     }
-    if (snap.gunDrop && you.team === 'crew' && !you.hasGun) add({ kind: 'gun', id: 'gun', label: 'Pick up the gun', pos: snap.gunDrop });
-    for (const b of snap.batteries) add({ kind: 'battery', id: b.id, label: 'Grab battery', pos: b.pos });
+    if (snap.gunDrop && Math.abs(you.z-(snap.gunDrop.z??0))<=1.5 && you.team === 'crew' && !you.hasGun) add({ kind: 'gun', id: 'gun', label: 'Pick up the gun', pos: snap.gunDrop });
+    if(!you.floor) for (const b of snap.batteries) add({ kind: 'battery', id: b.id, label: 'Grab battery', pos: b.pos });
   }
   const link=connectorNear(map,me,you.floor);
   if (link && you.alive) add({kind:'traverse',id:link.kind,label:(you.floor?'↓ ':'↑ ')+link.kind,pos:you.floor?link.top:link.bottom});

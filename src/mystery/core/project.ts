@@ -145,7 +145,7 @@ export interface Snapshot {
   players: PublicPlayer[];
   bodies: { id: string; playerId: string; pos: Vec2; z?:number }[];
   projectiles: { id: string; pos: Vec2; dir: Vec2; kind?:'plasma'|'throw'; stuck?:boolean; z?:number }[];
-  gunDrop: Vec2 | null;
+  gunDrop: (Vec2 & {z?:number}) | null;
   batteries: { id: string; pos: Vec2 }[];
   meeting: {
     callerId: string;
@@ -242,8 +242,8 @@ export function project(st: MatchState, ctx: MatchCtx, viewerId: string, opts: P
   const witnessed = opts.witnessed ?? new Set<string>();
   const usingCams = viewer.alive && viewer.using === 'cams' && (st.sabotage.active !== 'comms' || viewer.role === 'lookout');
   const portable = viewer.role === 'lookout' ? viewer.portableCam : null;
-  const sees = (pos: Vec2, target?: PlayerState) =>
-    canSee(st, s, m, viewer, pos, target, closed) ||
+  const sees = (pos: Vec2, target?: PlayerState, z?:number) =>
+    canSee(st, s, m, viewer, pos, target, closed,z) ||
     (usingCams && camerasSee(st, m, pos, portable, closed)) ||
     (viewer.alive && !!portable && camerasSee(st, { ...m, def: { ...m.def, cameras: [] } }, pos, portable, closed));
 
@@ -293,9 +293,9 @@ export function project(st: MatchState, ctx: MatchCtx, viewerId: string, opts: P
     return pub;
   });
 
-  const bodies = st.bodies.filter((b) => sees(b.pos)).map((b) => ({ id: b.id, playerId: b.playerId,z:b.z, pos: rv(b.pos) }));
-  const projectiles = st.projectiles.filter((p) => sees(p.pos)).map((p) => ({ id: p.id, pos: rv(p.pos), dir: p.dir,kind:p.kind,stuck:!!p.stuckUntil,z:p.z }));
-  const gunDrop = st.gunDrop && (sees(st.gunDrop) || viewer.role === 'sheriff') ? rv(st.gunDrop) : null;
+  const bodies = st.bodies.filter((b) => sees(b.pos,undefined,b.z)).map((b) => ({ id: b.id, playerId: b.playerId,z:b.z, pos: rv(b.pos) }));
+  const projectiles = st.projectiles.filter((p) => sees(p.pos,undefined,p.z)).map((p) => ({ id: p.id, pos: rv(p.pos), dir: p.dir,kind:p.kind,stuck:!!p.stuckUntil,z:p.z }));
+  const gunDrop = st.gunDrop && (sees(st.gunDrop,undefined,st.gunDrop.z) || viewer.role === 'sheriff') ? {...rv(st.gunDrop),z:st.gunDrop.z} : null;
   const batteries = mode.flashlights ? st.batteries.filter((b) => sees(b.pos) || dist(b.pos, viewer.pos) < 3).map((b) => ({ id: b.id, pos: rv(b.pos) })) : [];
 
   const fakeTasks = viewer.team !== 'crew';

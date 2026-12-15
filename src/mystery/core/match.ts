@@ -286,7 +286,7 @@ export function createMatch(players: PlayerSeed[], ctx: MatchCtx, seed: number):
   });
   if (mode.flashlights && settings.batteryPickups > 0) {
     const rng = new Rng(seed ^ 0xbadcafe);
-    const spots = rng.shuffle(map.def.stations.filter((s) => s.kind !== 'emergency').map((s) => ({ x: s.x, y: s.y })));
+    const spots = rng.shuffle(map.def.stations.filter((s) => !s.floor && s.kind !== 'emergency').map((s) => ({ x: s.x, y: s.y })));
     st.batteries = spots.slice(0, settings.batteryPickups).map((s, i) => ({ id: `bat${i}`, pos: nearestFree(map, { x: s.x + 1.2, y: s.y + 0.6 }) }));
   }
   mode.setup?.(st, ctx);
@@ -392,7 +392,7 @@ export function killPlayer(
   if (victim.hasGun) {
     victim.hasGun = false;
     if (ctx.settings.gunDrop && cause !== 'ejected') {
-      st.gunDrop = { ...victim.pos };
+      st.gunDrop = { ...victim.pos, z:victim.floor*DECK_Z };
       emit(st, { t: st.t, type: 'gun.drop', actor: victim.id, pos: { ...victim.pos } });
     }
   }
@@ -1097,7 +1097,7 @@ export function applyAction(st: MatchState, ctx: MatchCtx, pid: string, act: Act
     case 'gun.pickup': {
       if (!canAct(st, p) || !st.gunDrop) return no('no gun');
       if (p.team !== 'crew' || p.hasGun) return no('cannot pick up');
-      if (dist(p.pos, st.gunDrop) > 1.6) return no('too far');
+      if (Math.abs(p.z-(st.gunDrop.z??0))>1.5 || dist(p.pos, st.gunDrop) > 1.6) return no('too far');
       p.hasGun = true;
       p.isHero = p.role !== 'sheriff';
       p.gunCd = 3;
@@ -1109,7 +1109,7 @@ export function applyAction(st: MatchState, ctx: MatchCtx, pid: string, act: Act
       if (!canAct(st, p)) return no('cannot');
       const i = st.batteries.findIndex((b) => b.id === act.id);
       if (i < 0) return no('gone');
-      if (dist(p.pos, st.batteries[i]!.pos) > 1.6) return no('too far');
+      if (p.floor || dist(p.pos, st.batteries[i]!.pos) > 1.6) return no('too far');
       st.batteries.splice(i, 1);
       p.battery = Math.min(1, p.battery + 0.5);
       return OK;
