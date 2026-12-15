@@ -34,3 +34,16 @@ export function desks(sessions: Session[]): Desk[] {
     }));
   });
 }
+
+export type OfficeState = {
+  desks: Desk[];
+  walk: boolean;
+  quips: boolean;
+  suspended: boolean;
+  pauseAt: 'pool' | 'tub' | null;
+};
+export type OfficeView = {
+  update(s: OfficeState): void;
+  focus(key: string): void;
+  dispose(): void;
+};
