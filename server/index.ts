@@ -110,10 +110,23 @@ export function startServer(port = PORT, host = HOST) {
     createReadStream(file).pipe(res);
   });
 
+  const local = isPublic ? null : new WebSocketServer({ noServer: true, maxPayload: 1024 });
+  let watcher: Promise<ReturnType<typeof import('./agentWatcher').createWatcher>> | undefined;
   const wss = new WebSocketServer({ noServer: true, maxPayload: 32 * 1024 });
   http.on('upgrade', (req, socket, head) => {
     if (!allowed(req)) return void socket.end('HTTP/1.1 403 Forbidden\r\n\r\n');
     const path = req.url?.split('?')[0];
+    if (!isPublic && local && path === '/hq-agents') {
+      const loopback = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress ?? '');
+      const host = /^(localhost|127[.]0[.]0[.]1|\\[::1\\])(:\\d+)?$/i;
+      if (!loopback || !host.test(req.headers.host ?? '') || !req.headers.origin ||
+          !host.test(new URL(req.headers.origin).host) || req.headers['x-forwarded-for']) return void socket.destroy();
+      local.handleUpgrade(req, socket, head, ws => {
+        watcher ??= import('./agentWatcher').then(m => m.createWatcher());
+        void watcher.then(w => { if (ws.readyState === ws.OPEN) w.subscribe(ws); }).catch(() => ws.close());
+      });
+      return;
+    }
     if (path !== '/mystery') return void socket.end('HTTP/1.1 404 Not Found\r\n\r\n');
     wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws, req));
   });
@@ -170,6 +183,8 @@ export function startServer(port = PORT, host = HOST) {
       new Promise<void>((r) => {
         clearInterval(loop);
         for (const client of wss.clients) client.terminate();
+        for (const client of local?.clients ?? []) client.terminate();
+        local?.close();
         wss.close();
         http.close(() => r());
       }),
