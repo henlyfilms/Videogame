@@ -9,7 +9,7 @@ import { banana, kiwi, pineapple } from './fruit';
  * offscreen canvases keyed by cosmetics + resolution bucket.
  */
 import type { Cosmetics } from '../core/types';
-import { EMOTE_BY_ID, HAIR_BY_ID, HAT_BY_ID, NAMEPLATE_BY_ID, NAMEPLATES, PATTERN_BY_ID, paletteColor } from './catalog';
+import { EMOTE_BY_ID, HAT_BY_ID, NAMEPLATE_BY_ID, NAMEPLATES, PATTERN_BY_ID, paletteColor } from './catalog';
 import { hash32, luma, mix, rgba, bananaBend } from './shape';
 import { paintBack, paintBackStraps } from './paint/back';
 import { paintFace, type Expr, type FaceState } from './paint/face';
@@ -1074,7 +1074,6 @@ export function drawBerry(ctx: CanvasRenderingContext2D, c: Cosmetics, x: number
   const time = pose.time;
   const res = resBucket(ctx, scale);
   const hat = HAT_BY_ID.get(c.hat);
-  const hairDef = HAIR_BY_ID.get(c.hair);
   const covered = !!hat?.covers;
   const sleeve = sleeveColor(c.outfit) ?? mix(t.base, t.dark, 0.35);
   const ghost = !!pose.ghost;
