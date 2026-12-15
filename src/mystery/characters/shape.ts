@@ -26,6 +26,9 @@ export function berryProfile(berry: BerryType, t: number): number {
       const u = (t - shoulder) / (1 - shoulder);
       return Math.sqrt(Math.max(0, 1 - Math.pow(u, 2.4)));
     }
+    case 'kiwi': return circ(t, 2.06) * (1.04 - 0.08*t);
+    case 'banana': return circ(t, 1.62) * (1.04 - 0.17*t);
+    case 'pineapple': return circ(t, 2.8) * (1.07 - 0.15*t);
     case 'blueberry':
       return circ(t, 2.35);
     case 'raspberry': {

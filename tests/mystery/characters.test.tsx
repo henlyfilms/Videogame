@@ -38,7 +38,7 @@ const ids = (l: readonly { id: string }[]): string[] => l.map((i) => i.id);
 
 describe('catalog', () => {
   it('meets the minimum item counts', () => {
-    expect(BERRIES).toHaveLength(12);
+    expect(BERRIES).toHaveLength(15);
     expect(PALETTE).toHaveLength(20);
     expect(PATTERNS.length).toBeGreaterThanOrEqual(6);
     expect(EYES.length).toBeGreaterThanOrEqual(8);
@@ -154,7 +154,7 @@ describe('randomCosmetics', () => {
     }
     expect(seen.size).toBe(300);
     const berries = new Set(Array.from({ length: 300 }, (_, s) => randomCosmetics(s).berry));
-    expect(berries.size).toBe(12);
+    expect(berries.size).toBe(BERRIES.length);
   });
 });
 

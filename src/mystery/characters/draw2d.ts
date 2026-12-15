@@ -1,3 +1,4 @@
+import { kiwi } from './fruit';
 /**
  * Marion Mystery — Canvas 2D berry renderer.
  *
@@ -589,6 +590,7 @@ function paintBodyLayer(ctx: Ctx, c: Cosmetics, g: Geo): void {
   traceBody(ctx, g);
   ctx.clip();
   paintSurface(ctx, g, t);
+  if (c.berry === 'kiwi') kiwi(ctx,-g.w/2,g.top,g.w,g.h,false);
   paintPattern(ctx, c, g, t);
   // Core shadow low on the back side.
   const sh = ctx.createRadialGradient(-g.w * 0.3, g.bottom + 2, 1, -g.w * 0.3, g.bottom + 2, g.h * 0.75);

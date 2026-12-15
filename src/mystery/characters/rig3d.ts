@@ -1,3 +1,4 @@
+import { kiwi } from './fruit';
 /**
  * Marion Mystery — Three.js berry rig.
  *
@@ -292,6 +293,7 @@ function paintBodyTexture(cx: CanvasRenderingContext2D, c: Cosmetics, d: BodyDim
       cx.restore();
       break;
   }
+  if (c.berry === 'kiwi') kiwi(cx,0,0,W,Ht,true);
   // Pattern.
   const light = luma(pal.hex) > 0.8 ? pal.dark : mix(pal.light, '#ffffff', 0.3);
   switch (c.pattern) {

@@ -54,7 +54,10 @@ export type BerryType =
   | 'grape'
   | 'elderberry'
   | 'boysenberry'
-  | 'goldberry';
+  | 'goldberry'
+  | 'kiwi'
+  | 'banana'
+  | 'pineapple';
 
 /** Everything a player can customise. Item ids refer to the cosmetics catalog. */
 export interface Cosmetics {

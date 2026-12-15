@@ -54,6 +54,9 @@ export const BERRIES: readonly BerryDef[] = [
   { id: 'grape', name: 'Grape', aspect: 1.15, width: 0.92, surface: 'bloom', top: 'nub', gloss: 0.4, bumps: 0, bumpSize: 0, natural: 12, blurb: 'Smooth operator. Mild bloom.' },
   { id: 'elderberry', name: 'Elderberry', aspect: 1.0, width: 1.04, surface: 'cluster', top: 'twig', gloss: 0.8, bumps: 9, bumpSize: 0.3, natural: 13, blurb: 'A whole cluster of opinions.' },
   { id: 'boysenberry', name: 'Boysenberry', aspect: 1.06, width: 1.02, surface: 'drupelets', top: 'calyx', gloss: 0.55, bumps: 11, bumpSize: 0.2, natural: 13, blurb: 'Plump drupelets, plumper hugs.' },
+  { id: 'kiwi', name: 'Kiwi', aspect: 1.12, width: 0.99, surface: 'smooth', top: 'nub', gloss: 0.28, bumps: 0, bumpSize: 0, natural: 6, blurb: 'A bright green heart and a ring of seeds.' },
+  { id: 'banana', name: 'Banana', aspect: 1.36, width: 0.84, surface: 'smooth', top: 'nub', gloss: 0.62, bumps: 0, bumpSize: 0, natural: 4, blurb: 'Always ahead of the curve.' },
+  { id: 'pineapple', name: 'Pineapple', aspect: 1.21, width: 1.0, surface: 'smooth', top: 'leafy', gloss: 0.43, bumps: 0, bumpSize: 0, natural: 5, blurb: 'A sunny crown and a prickly alibi.' },
   { id: 'goldberry', name: 'Goldberry', aspect: 1.0, width: 1.0, surface: 'shimmer', top: 'husk', gloss: 1, bumps: 0, bumpSize: 0, natural: 5, blurb: 'Rare, radiant, wrapped in a lantern husk.' },
 ];
 
