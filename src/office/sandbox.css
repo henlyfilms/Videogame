@@ -1,7 +1,10 @@
-.office-sandbox { position: fixed; bottom: max(12px, env(safe-area-inset-bottom)); left: max(12px, env(safe-area-inset-left)); z-index: 9; box-sizing: border-box; max-width: min(290px, 92vw); max-height: 60dvh; overflow: auto; padding: 7px; background: #142e28; color: #fff5dc; border: 1px solid #aa915c; border-radius: 9px; font: 13px/1.35 system-ui,sans-serif; }
-.office-sandbox button,.office-sandbox select { background: #203f35; border: 1px solid #938258; color: inherit; border-radius: 4px; padding: 4px 7px; margin: 2px; font: inherit; cursor: pointer; }
-.office-sandbox button:disabled { opacity: .5; cursor: default; }
-.office-sandbox-body { display: grid; gap: 3px; }
-.office-sandbox-log { max-height: 3.2em; overflow: auto; font: 11px/1.5 monospace; padding: 3px; }
-@media(max-width:600px) { .office-sandbox { max-width: min(268px,92vw); max-height: 44dvh; } }
-@media(prefers-reduced-motion:reduce) { .office-sandbox * { scroll-behavior: auto; transition: none; } }
+.office-sandbox { position:absolute; z-index:9; left:max(12px,env(safe-area-inset-left)); bottom:max(12px,env(safe-area-inset-bottom)); width:248px; max-height:50dvh; overflow:auto; padding:8px; }
+.lodge .office-sandbox>button { display:block; width:100%; text-align:left; background:var(--tube); color:var(--amber); letter-spacing:.1em; }
+.office-sandbox-body { display:grid;gap:8px;margin-top:8px }
+.office-sandbox fieldset{margin:0;padding:4px;border:1px solid #494b4c;display:flex;flex-wrap:wrap;gap:4px}
+.office-sandbox legend { color:var(--quiet); text-transform:uppercase; letter-spacing:.11em; font-size:9px; padding:0 3px }
+.lodge .office-sandbox-body :is(button,select){padding:4px 7px;font-size:10px}
+.lodge .office-sandbox-body select{appearance:auto;width:100%;background:#0c1e1a;color:var(--mint)}
+.office-sandbox-body>div:last-child { display:flex; gap:5px }
+.office-sandbox-log { max-height:3.75em; overflow:auto; font-size:10px; line-height:1.4; padding:5px }
+@media(max-width:650px){.office-sandbox{left:6px;bottom:54px;width:221px;max-height:38dvh}}

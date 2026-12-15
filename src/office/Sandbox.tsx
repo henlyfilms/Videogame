@@ -44,12 +44,12 @@ export function Sandbox({ setSessions, pauseAt, interact, toggleWalk, toggleView
     })
   }
   return <aside className="office-sandbox" aria-label="HQ sandbox">
-    <button aria-expanded={open} onClick={() => setOpen(!open)}>Sandbox {open ? '−' : '+'}</button>
+    <button aria-expanded={open} onClick={() => setOpen(!open)}>Sandbox service {open ? '−' : '+'}</button>
     {open && <div className="office-sandbox-body">
       <select aria-label="Demo agent" value={selected} onChange={e => select(Number(e.target.value))}>{choices.map((c, i) => <option key={c.name} value={i}>{c.name} · {c.provider}</option>)}</select>
-      <div><button onClick={() => change('working')}>Summon</button><button onClick={() => change('working')}>Working</button><button onClick={() => change('paused', 'tub')}>Hot tub</button><button onClick={() => change('paused', 'pool')}>Pool table</button><button onClick={() => change('absent')}>Absent</button></div>
+      <fieldset><legend>Agent state</legend><button onClick={() => change('working')}>Summon</button><button onClick={() => change('working')}>Working</button><button onClick={() => change('paused', 'tub')}>Hot tub</button><button onClick={() => change('paused', 'pool')}>Pool table</button><button onClick={() => change('absent')}>Absent</button></fieldset>
       {current && <div ref={log} className="office-sandbox-log" aria-label="Demo activity">{current.liveOutput.map((line,i) => <div key={i}>{line}</div>)}</div>}
-      <div>{actions.map(([label, spot]) => <button key={spot} onClick={() => interact(spot)}>{label}</button>)}</div>
+      <fieldset><legend>Test triggers</legend>{actions.map(([label, spot]) => <button key={spot} onClick={() => interact(spot)}>{label}</button>)}</fieldset>
       <div><button onClick={toggleWalk}>Walk</button><button onClick={toggleView} disabled={!enable2d}>2D/3D</button></div>
     </div>}
   </aside>

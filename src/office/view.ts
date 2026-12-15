@@ -61,6 +61,7 @@ export function mountOffice(host: HTMLDivElement, initial: OfficeState, select:(
         rig.group.position.set(0,0,9.5); rig.group.userData.pick=a.id;
         scene.add(rig.group);
         const tag=document.createElement('button'); tag.className='lodge-tag';
+        tag.append(document.createElement('b'),document.createElement('small'));
         tag.onclick=()=>select(a.id); tag.setAttribute('aria-label','Inspect '+d.name);
         host.append(tag);
         p={rig,route:[],goal:'',seated:0,desk:d,tag,until:0,slot:people.size};
@@ -68,7 +69,8 @@ export function mountOffice(host: HTMLDivElement, initial: OfficeState, select:(
         if(t-chime>2){sound('door');chime=t;}
       }
       p.desk=d;
-      p.tag.style.borderColor=colors[a.provider];
+      p.tag.style.setProperty('--provider',colors[a.provider]);
+      p.tag.dataset.status=a.status;
       p.tag.title=[d.name,a.provider,a.model,a.effort].join(' · ');
     }
     for(const p of people.values()) {
@@ -118,7 +120,9 @@ export function mountOffice(host: HTMLDivElement, initial: OfficeState, select:(
     const w=host.clientWidth,h=host.clientHeight;
     if(!w||!h)return;
     renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));renderer.setSize(w,h);
-    camera.aspect=w/h;camera.updateProjectionMatrix();
+    camera.aspect=w/h;
+    if (scene.fog instanceof T.FogExp2) scene.fog.density=0.012*Math.min(1, camera.aspect/1.5);
+    camera.updateProjectionMatrix();
   });
   resize.observe(host);
   const events=new AbortController(), signal=events.signal;
@@ -194,6 +198,8 @@ export function mountOffice(host: HTMLDivElement, initial: OfficeState, select:(
   function step(dt:number) {
     let entering=false;
     const boxes: {x:number;y:number}[]=[];
+    const width=Math.min(186,host.clientWidth*.45),height=38;
+    const top=host.clientWidth<=600?114:73;
     for(const [id,p] of people) {
       const pos=p.rig.group.position, next=p.route[0],d=p.desk;
       if(next){
@@ -211,14 +217,23 @@ export function mountOffice(host: HTMLDivElement, initial: OfficeState, select:(
       p.rig.group.scale.y=1-p.seated*0.17;
       p.rig.update(dt,{moving:!!next,emote:!next&&p.goal==='tub'?'wave':null});
       const v=pos.clone();v.y+=1.95;v.project(camera);
-      const x=(v.x+1)*host.clientWidth/2;let y=(1-v.y)*host.clientHeight/2;
-      for(const b of boxes)if(Math.abs(x-b.x)<190&&Math.abs(y-b.y)<45)y=b.y-48;
+      const projectedX=(v.x+1)*host.clientWidth/2,projectedY=(1-v.y)*host.clientHeight/2;
+      const x=clamp(projectedX,width/2+3,host.clientWidth-width/2-3);
+      let y=projectedY;
+      const collides=(py:number)=>boxes.some(b=>Math.abs(x-b.x)<width+4&&Math.abs(py-b.y)<height);
+      while(collides(y)&&y>top+height)y-=height;
+      if(y<top+height||collides(y)){
+        y=Math.max(top+height,projectedY);
+        while(collides(y))y+=height;
+      }
+      p.tag.hidden=v.z>1||v.z< -1||Math.abs(v.x)>1||Math.abs(v.y)>1||y>host.clientHeight-52||p.goal==='door';
+      if(p.tag.hidden)continue;
       boxes.push({x,y});
       const a=d.agent!;
       const quip=state.quips&&p.until>t?(p.goal==='tub'?'Bubble break!':p.goal==='pool'?'Corner pocket!':'Fresh context, fresh snow.'):'';
-      const text=d.name+' · '+a.provider+'\n'+(quip||a.model+' · '+a.effort);
-      if(p.tag.textContent!==text)p.tag.textContent=text;
-      p.tag.hidden=v.z>1||v.z< -1||y<44;
+      const title=d.name+' · '+a.model,detail=quip||a.status+' · '+a.effort;
+      if(p.tag.firstChild!.textContent!==title)p.tag.firstChild!.textContent=title;
+      if(p.tag.lastChild!.textContent!==detail)p.tag.lastChild!.textContent=detail;
       p.tag.style.transform='translate('+x+'px,'+y+'px) translate(-50%,-100%)';
     }
     return entering;

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { cleanError, getDesktop, type DesktopInfo, type MarionDesktop, type UpdateProgress, type UpdateStatus } from '../desktop';
-import { Bar } from './common';
+
 import { Icon } from './Icon';
 
 /**
@@ -82,42 +82,40 @@ function UpdateButtonInner({ desktop }: { desktop: MarionDesktop }) {
   return (
     <>
       <button
-        className={`hq-btn relative h-7 px-1.5 ${available ? 'border-accent text-accent' : ''}`}
+        className="lodge-update-toggle"
         onClick={toggle}
         aria-label={available ? 'Update available' : 'Check for updates'}
         aria-expanded={open}
         title={available ? `Update to build ${status?.latest?.build}` : 'Check for updates'}
       >
-        <Icon name="download" size={13} />
-        <span className="hidden text-[11px] lg:inline">Update</span>
-        {available && <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-accent ring-2 ring-surface" />}
+        <i aria-hidden className={available ? "update-lamp lit" : "update-lamp"}/>Update
       </button>
 
       {open && (
-        <div className="hq-card pointer-events-auto absolute right-3 top-14 z-30 w-[min(340px,calc(100vw-24px))] space-y-3 p-3" role="dialog" aria-label="Updates">
-          <div className="flex items-center justify-between">
+        <div className="lodge-update" role="dialog" aria-label="Updates">
+          <header>
             <h2 className="text-xs font-semibold">Marion HQ updates</h2>
             <button className="hq-btn h-6 w-6 p-0" onClick={() => setOpen(false)} aria-label="Close">
               <Icon name="close" size={12} />
             </button>
-          </div>
+          </header>
 
-          <div className="grid grid-cols-2 gap-2 text-[11px]">
-            <div className="rounded-card border border-line px-2.5 py-1.5">
-              <div className="text-[10px] text-muted">Installed</div>
+          <div className="update-builds">
+            <div >
+              <small>Installed</small>
               <div className="font-semibold tabular-nums">{current ? (current.build ? `Build ${current.build}` : 'Local build') : '—'}</div>
             </div>
-            <div className="rounded-card border border-line px-2.5 py-1.5">
-              <div className="text-[10px] text-muted">Latest</div>
+            <div >
+              <small>Latest</small>
               <div className={`font-semibold tabular-nums ${available ? 'text-accent' : ''}`}>{status?.latest ? `Build ${status.latest.build}` : progress.phase === 'checking' ? '…' : '—'}</div>
             </div>
           </div>
 
           <StatusLine progress={progress} status={status} error={error} />
 
-          {(progress.phase === 'downloading' || progress.phase === 'installing' || progress.phase === 'restarting') && <Bar value={progress.phase === 'downloading' ? progress.fraction ?? 0 : 1} />}
+          {(progress.phase === 'downloading' || progress.phase === 'installing' || progress.phase === 'restarting') && <progress aria-label="Update progress" max={1} value={progress.phase === 'downloading' ? progress.fraction ?? 0 : 1} />}
 
-          <div className="flex flex-wrap gap-2">
+          <div className="update-actions">
             {available ? (
               <button className="hq-btn-primary flex-1 justify-center" disabled={busy} onClick={() => void update(false)}>
                 <Icon name="download" size={12} /> Update &amp; Restart

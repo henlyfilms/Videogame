@@ -1,4 +1,4 @@
-import { colors, spots, type Desk, type OfficeState, type OfficeView, type Point } from './model';
+import { colors, providers, spots, type Desk, type OfficeState, type OfficeView, type Point } from './model';
 
 export function mountPlan(host: HTMLDivElement, initial: OfficeState, select: (key: string) => void): OfficeView {
   const canvas = document.createElement('canvas');
@@ -34,8 +34,10 @@ export function mountPlan(host: HTMLDivElement, initial: OfficeState, select: (k
   update(initial);
   function rect(x:number,y:number,w:number,h:number,color:string){c.fillStyle=color;c.fillRect(x,y,w,h);}
   function dot(x:number,y:number,r:number,color:string){c.fillStyle=color;c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill();}
-  function label(s:string,x:number,y:number,size=.32){
-    c.font='600 '+size+'px system-ui';c.textAlign='center';c.fillStyle='#fff3da';c.fillText(s,x,y);
+  function label(s:string,x:number,y:number,size=.38,max=6){
+    c.font='600 '+size+'px Menlo, monospace';c.textAlign='center';
+    c.fillStyle='#291c24';c.fillText(s,x,y+.045,max);
+    c.fillStyle='#fff3da';c.fillText(s,x,y,max);
   }
   function glow(x:number,y:number,r:number){
     const g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,'#ffce6777');g.addColorStop(1,'#ffce6700');
@@ -66,13 +68,38 @@ export function mountPlan(host: HTMLDivElement, initial: OfficeState, select: (k
     }
     for(let i=0;i<8;i++){const x=-11.6+i*3.27;rect(x,-8.5,1.9,.33,'#abcdd6');rect(x+.89,-8.5,.1,.33,'#483c37');}
     rect(-13,-1.4,.36,2.8,'#c1e5ef');
+    // Inlaid aisle runner and three station rugs echo the walkable lodge.
+    rect(-3.65,-1.72,6.1,9.23,'#59232b');
+    rect(-3.55,-1.62,5.9,9.03,'#a8373e');
+    for(const x of [-3.33,2.13]){
+      rect(x,-1.46,.035,8.68,'#fcc878');
+      for(let j=0;j<21;j++)dot(x,-1.24+j*.41,.065,'#ffcf7f');
+    }
+    for(const [i,provider] of providers.entries()){
+      const x=(i-1)*8.5;
+      const height=state.desks.some(d=>d.provider===provider&&d.z>-5)?5.55:2.96;
+      rect(x-4.1,-7.71,8.2,height,'#543534');
+      rect(x-4,-7.62,8,height-.18,['#21443f','#343249','#193f43'][i]!);
+      rect(x-1.85,-8.02,3.7,.72,'#1d1924');
+      rect(x-1.85,-7.34,3.7,.045,colors[provider]);
+      label(provider.toUpperCase(),x,-7.49,.45);
+    }
     for(const d of state.desks){
       rect(d.x-1.25,d.z-.8,2.5,1.7,'#513935');rect(d.x-.62,d.z-.61,1.24,.55,'#201f28');
       rect(d.x-.52,d.z-.53,1.04,.37,d.agent?.status==='working'?colors[d.provider]:'#58636a');
-      label(d.name,d.x,d.z+.59,.35);
+      rect(d.x-1.25,d.z+.78,2.5,.12,'#32242b');
+      rect(d.x-1.08,d.z-.63,.10,.56,colors[d.provider]);
+      if(d.agent?.status==='working')glow(d.x,d.z-.35,1.24);
+      const name=Array.from(d.name);
+      label(name.length>13?name.slice(0,12).join('')+'…':d.name,d.x,d.z+.55,.38,2.24);
     }
     const {tree,tub,pool,arcade}=spots;
-    glow(tree.x,tree.z,3.7);
+    for(const [x,z] of [[tree.x,tree.z],[pool.x,pool.z],[tub.x,tub.z],[arcade.x,arcade.z]] as const)glow(x,z,3.65);
+    for(let i=0;i<5;i++){
+      const x=tree.x-1.8+i*.75,z=tree.z+1.25+(i%2)*.44;
+      rect(x,z,.63,.59,['#d75242','#64b19e','#ecb444'][i%3]!);
+      rect(x+.25,z,.1,.59,'#ffe5a5');rect(x,z+.23,.63,.09,'#ffe5a5');
+    }
     for(let i=0;i<4;i++)dot(tree.x,tree.z-i*.29,1.76-i*.33,['#204d3d','#286248','#367453','#45855c'][i]!);
     for(let i=0;i<26;i++){
       const a=i*2.4,r=.24+1.23*Math.sqrt(i/26);
