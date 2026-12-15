@@ -28,3 +28,28 @@ describe('freeplay practice rooms', () => {
     expect(msgs.some((m) => m.t === 'room' && m.room.practice === 'murderer')).toBe(true);
   });
 });
+
+it('replays the results on resume and ignores a late disconnect from the superseded socket', async () => {
+  const { endMatch } = await import('../../src/mystery/core/match');
+  const srv = new GameServer({ seed: 3 });
+  const hello = { t:'hello', v:1, name:'Host', platform:'mac', kind:'human' };
+  srv.connect({ id:'first', send:()=>{} });
+  srv.receive('first', hello);
+  srv.receive('first', { t:'create', settings:{ map:'hq' }, practice:{role:'crewmate'} });
+  srv.receive('first', { t:'host.start' });
+  for (let i=0;i<360;i++) srv.update(1/30);
+  const room = [...srv.rooms.values()][0]!;
+  const member = room.members.get(room.hostId)!;
+  const resume = {code:room.code,pid:member.pid,secret:member.secret};
+  endMatch(room.match!,room.ctx!,'draw','timer');
+  srv.update(1/30);
+  const messages: ServerMsg[] = [];
+  srv.connect({ id:'second', send:m=>messages.push(m) });
+  srv.receive('second', {...hello,resume});
+  srv.disconnect('first');
+  expect(member.conn?.id).toBe('second');
+  expect(messages.some(m=>m.t==='room' && m.room.stage==='results')).toBe(true);
+  expect(messages.some(m=>m.t==='snap' && m.s.result?.winningTeam==='draw')).toBe(true);
+  srv.receive('second',{t:'host.lobby'});
+  expect(room.stage).toBe('lobby');
+});

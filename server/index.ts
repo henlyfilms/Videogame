@@ -169,17 +169,18 @@ export function startServer(port = PORT, host = HOST) {
       },
       close: () => ws.close(),
     });
-    let alive = true;
-    ws.on('pong', () => (alive = true));
+    // A busy renderer can delay a pong. Traffic from the player also proves
+    // the connection is alive. Allow two missed pings before disconnecting.
+    let heardAt = performance.now();
+    ws.on('pong', () => { heardAt = performance.now(); });
     const hb = setInterval(() => {
-      if (!alive) {
-        ws.terminate();
-        return;
-      }
-      alive = false;
-      ws.ping();
+      if (performance.now() - heardAt >= 45000) return ws.terminate();
+      if (ws.readyState === ws.OPEN) ws.ping();
     }, 15000);
-    ws.on('message', (data) => game.receive(id, data.toString()));
+    ws.on('message', data => {
+      heardAt = performance.now();
+      game.receive(id, data.toString());
+    });
     ws.on('close', () => {
       clearInterval(hb);
       game.disconnect(id);

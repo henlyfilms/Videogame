@@ -699,11 +699,30 @@ export class GameServer {
       cs.hello = msg;
       if (msg.resume) {
         const room = this.rooms.get(normalizeCode(msg.resume.code));
+        const previous = room?.members.get(msg.resume.pid)?.conn;
         const m = room?.attach(msg.resume.pid, msg.resume.secret, cs.conn);
         if (room && m) {
+          // A closing socket can outlive its replacement. Its eventual close
+          // must not detach the new connection or migrate the host.
+          if (previous && previous !== cs.conn) {
+            const old = this.conns.get(previous.id);
+            if (old?.conn === previous) {
+              old.room = null;
+              old.pid = null;
+              this.conns.delete(previous.id);
+              previous.close?.();
+            }
+          }
           cs.room = room;
           cs.pid = m.pid;
           cs.conn.send({ t: 'welcome', pid: m.pid, secret: m.secret, server: this.opts.name ?? 'Marion Mystery', v: PROTOCOL_VERSION });
+          // Results are normally emitted only once, on the final tick.
+          if (room.stage === 'results' && room.match?.players[m.pid] && room.ctx) {
+            cs.conn.send({ t: 'room', room: room.info() });
+            cs.conn.send({ t: 'snap', s: project(room.match, room.ctx, m.pid, {
+              chatSince: 0, witnessed: m.witnessed, includeHeat: true,
+            }) });
+          }
           return;
         }
       }
