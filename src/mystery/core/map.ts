@@ -426,7 +426,7 @@ export function supportHeight(m:CompiledMap,pos:Vec2,z:number) {
   let height=0;
   for(let y=Math.floor(pos.y-PLAYER_RADIUS);y<=Math.floor(pos.y+PLAYER_RADIUS);y++)
     for(let x=Math.floor(pos.x-PLAYER_RADIUS);x<=Math.floor(pos.x+PLAYER_RADIUS);x++)
-      for(const p of m.solids.get(y*m.w+x)??[]) if(p.topZ && p.topZ<=z+0.001 && touches(p,pos.x,pos.y,PLAYER_RADIUS)) height=Math.max(height,p.topZ);
+      for(const p of m.solids.get(y*m.w+x)??[]) if((p.topZ??Infinity)<=z+0.001 && touches(p,pos.x,pos.y,PLAYER_RADIUS)) height=Math.max(height,p.topZ??Infinity);
   return height;
 }
 export function circleFree(m: CompiledMap, x: number, y: number, r: number, closed?: ReadonlySet<string>, z?:number): boolean {

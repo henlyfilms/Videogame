@@ -163,6 +163,11 @@ function furnish(def: MapDef): MapDef {
     if (occupied.some(q=>Math.abs(p.x-q.x)<(w+q.w!)/2-1e-6 && Math.abs(p.y-q.y)<(h+q.h!)/2-1e-6)) return false;
     if (def.doors.some(({rect:[x,y,a,b]})=>Math.abs(p.x-x-a/2)<(w+a)/2 && Math.abs(p.y-y-b/2)<(h+b)/2)) return false;
     if ([def.spawn,...entries].some(q=>Math.abs(p.x-q.x)<w/2+0.65 && Math.abs(p.y-q.y)<h/2+0.65)) return false;
+    const heights:Partial<Record<PropKind,number>>={
+      shelf:2,bookshelf:2,pillar:2.6,server:2,locker:1.9,fridge:1.9,tank:1.65,statue:1.6,tree:2.9,hedge:1.6,
+      console:1,stove:1,generator:1,engine:1,desk:1.18,planter:0.95,fountain:0.44,
+    };
+    p.topZ??=heights[p.kind]??1.6;
     occupied.push(p);
     return true;
   });
