@@ -116,7 +116,7 @@ export function startServer(port = PORT, host = HOST) {
   http.on('upgrade', (req, socket, head) => {
     if (!allowed(req)) return void socket.end('HTTP/1.1 403 Forbidden\r\n\r\n');
     const path = req.url?.split('?')[0];
-    if (!isPublic && local && path === '/hq-agents') {
+    if (process.env.SERVER_MODE !== 'public-mystery' && local && path === '/hq-agents') {
       const loopback = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress ?? '');
       const host = /^(localhost|127[.]0[.]0[.]1|\\[::1\\])(:\\d+)?$/i;
       if (!loopback || !host.test(req.headers.host ?? '') || !req.headers.origin ||

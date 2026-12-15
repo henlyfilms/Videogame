@@ -6,6 +6,7 @@ COPY . .
 RUN VITE_APP_MODE=public-mystery npm run build
 RUN ./node_modules/.bin/esbuild server/index.ts --bundle --platform=node --packages=external --format=esm --minify-syntax --define:process.env.SERVER_MODE='"public-mystery"' --outfile=build/server/index.js
 
+RUN ! grep -Eq 'agentWatcher|[.]claude/projects|[.]codex/sessions' build/server/index.js
 FROM node:22-alpine
 WORKDIR /app
 ENV NODE_ENV=production SERVER_MODE=public-mystery PORT=8787 HOST=0.0.0.0
