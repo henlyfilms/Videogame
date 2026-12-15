@@ -44,12 +44,15 @@ export interface DrawPlayer {
 }
 
 export interface FrameData {
+  haze?:number;
+  gear?:import('../core/settings').Settings;
+  emergency?:{cooldown:number;remaining:number;duration:number};
   mode: 'lobby' | 'match';
   map: CompiledMap;
   t: number;
   focus: Vec2;
   players: DrawPlayer[];
-  bodies: { id: string; cosmetics: Cosmetics; pos: Vec2 }[];
+  bodies: { id: string; cosmetics: Cosmetics; pos: Vec2; playerId?:string; z?:number }[];
   projectiles: { id: string; pos: Vec2; dir: Vec2; kind?:'plasma'|'throw'; stuck?:boolean; z?:number }[];
   gunDrop: Vec2 | null;
   batteries: { id: string; pos: Vec2 }[];
@@ -575,7 +578,7 @@ export class Renderer2D {
             dir,
             emote: p.emote ?? null,
             ghost: p.ghost,
-            hold: p.hasGun ? ('gun' as const) : p.flashlight !== undefined && f.night ? ('flashlight' as const) : null,
+            hold: p.hasGun ? ('gun' as const) : p.role==='murderer'?('knife' as const):p.flashlight !== undefined && f.night ? ('flashlight' as const) : null,
             flashlightOn: !!p.flashlight,
             aimY: Math.sin(p.facing),
             scared: p.scared,
@@ -655,6 +658,15 @@ export class Renderer2D {
         ctx.fill();
       }
     }
+    const button=f.map.emergency, timer=f.emergency;
+    if(button&&timer&&inView(button)){
+      ctx.save();ctx.translate(button.x*s,(button.y-1)*s);
+      ctx.fillStyle='#102036';ctx.beginPath();ctx.arc(0,0,s*0.55,0,Math.PI*2);ctx.fill();
+      ctx.strokeStyle=timer.remaining?'#ff4343':'#facc15';ctx.lineWidth=s*0.07;
+      ctx.beginPath();ctx.arc(0,0,s*0.53,-Math.PI/2,Math.PI*(1.5-2*timer.cooldown/Math.max(1,timer.duration)));ctx.stroke();
+      ctx.fillStyle='#fff';ctx.font='bold '+s*0.43+'px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.fillText(String(Math.ceil(timer.remaining||timer.cooldown)||'GO'),0,0);ctx.restore();
+    }
     // Tracker arrow target ring.
     if (f.trackPos) {
       ctx.strokeStyle = 'rgba(56,189,248,0.8)';
@@ -669,6 +681,18 @@ export class Renderer2D {
     // Lighting / fog of war.
     if (f.vision && !f.vision.all) this.drawFog(f, s, cx, cy);
     else if (f.night && f.mode === 'match') this.drawNightTint(0.25);
+    if(f.haze){
+      ctx.save();
+      const g=ctx.createRadialGradient(this.w/2,this.h/2,0,this.w/2,this.h/2,this.w*0.58);
+      g.addColorStop(0,'rgba(160,210,230,0)');g.addColorStop(1,'rgba(167,206,233,'+f.haze*0.48+')');
+      ctx.fillStyle=g;ctx.fillRect(0,0,this.w,this.h);
+      if(f.vision?.cone){
+        const c=f.vision.cone;ctx.translate(this.w/2,this.h/2);ctx.rotate(c.dir);
+        ctx.fillStyle='rgba(255,234,166,'+f.haze*0.17+')';
+        ctx.beginPath();ctx.moveTo(0,0);ctx.arc(0,0,c.range*s,-c.halfAngle,c.halfAngle);ctx.fill();
+      }
+      ctx.restore();
+    }
     {
       // Vignette gradient is rebuilt only when the view size changes.
       if (!this.vignette || this.vignette.w !== this.w || this.vignette.h !== this.h) {

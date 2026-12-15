@@ -1,3 +1,4 @@
+import { Hands, beam, equipped } from './equipment';
 /**
  * 3D view (Three.js): third-person follow camera with wall collision or
  * first-person mouselook; toon-shaded berries; per-mode lighting (bright
@@ -119,6 +120,13 @@ export class ThreeDView implements ViewRenderer {
   private hemi: THREE.HemisphereLight;
   private sun: THREE.DirectionalLight;
   private flash: THREE.SpotLight;
+  private hands=new Hands();
+  private beams=new Map<string,ReturnType<typeof beam>>();
+  private actions=new Map<string,number>();
+  private fallen=new Map<string,number>();
+  private beacon=new THREE.PointLight('#ff4020',0,10);
+  private clock?:THREE.Sprite;
+  private clockKey='';
   private flashTarget = new THREE.Object3D();
   /** Lights Out: a faint personal glow (the 2D view's small sight circle), so your own berry and feet read in the dark. */
   private selfLight = new THREE.PointLight('#c9d4ff', 0, 3.2, 1.4);
@@ -205,6 +213,10 @@ export class ThreeDView implements ViewRenderer {
     // Soft-edged warm beam with a gentle falloff: the floor pool at your feet must not
     // blow out to white while walls a few metres ahead still catch the light.
     this.flash = new THREE.SpotLight('#ffe7b0', 0, 12, Math.PI / 7, 0.65, 0.6);
+    this.flash.castShadow=this.quality==='high';
+    this.flash.shadow.mapSize.set(512,512);
+    this.flash.shadow.bias=-0.00035;
+    this.scene.add(this.beacon);
     this.flash.target = this.flashTarget;
     this.scene.add(this.hemi, this.sun, this.sun.target, this.flash, this.flashTarget, this.selfLight, this.extras);
     for (let i = 0; i < (this.quality === 'low' ? 2 : 4); i++) {
@@ -298,7 +310,12 @@ export class ThreeDView implements ViewRenderer {
   fx(ev: MatchEvent, reducedMotion: boolean): void {
     const p = ev.pos;
     if (!p) return;
-    const at = new THREE.Vector3(p.x, 0.6, p.y);
+    if(ev.actor && (ev.type==='shot'||ev.type==='kill')){
+      this.actions.set(ev.actor,performance.now());
+      this.actors.get(ev.actor)?.rig.play(ev.type==='shot'?'gun-spin':'kill-lunge');
+    }
+    if(ev.type==='kill'&&ev.target&&!reducedMotion)this.fallen.set(ev.target,performance.now());
+    const at = new THREE.Vector3(p.x, 0.6+(ev.target?this.actors.get(ev.target)?.rig.group.position.y??0:0), p.y);
     const burst = (n: number, color: string, speed: number, size: number, life: number, up = 3, grow = 0) => {
       for (let i = 0; i < n; i++) {
         const mat = new THREE.SpriteMaterial({ map: this.glowTex, color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
@@ -466,7 +483,7 @@ export class ThreeDView implements ViewRenderer {
         speed: 1,
         emote: p.emote ?? null,
         ghost: p.ghost,
-        hold: p.hasGun ? 'gun' : f.night && p.flashlight !== undefined ? 'flashlight' : null,
+        hold: equipped(f,p),
         scared: p.scared,
       });
       a.label.visible = !(p.local && this.mode === 'fp') && (!p.ghost || !!localPlayer?.ghost);
@@ -490,6 +507,13 @@ export class ThreeDView implements ViewRenderer {
     }
     for (const [id, a] of this.actors) {
       if (a.seen === now) continue;
+      const age=(now-(this.fallen.get(id)??-9999))/600;
+      if(age<1){
+        a.rig.group.visible=true;a.rig.group.rotation.z=1.52*age;
+        a.rig.group.position.y=0.23*Math.sin(Math.PI*age);
+        a.rig.group.translateX(-dt*0.55);a.label.visible=false;continue;
+      }
+      a.rig.group.rotation.z=0;
       a.rig.group.visible = false;
       a.label.visible = false;
       if (a.pet) a.pet.group.visible = false;
@@ -511,7 +535,10 @@ export class ThreeDView implements ViewRenderer {
         this.scene.add(g);
         this.bodies.set(b.id, g);
       }
-      g.position.set(b.pos.x, 0, b.pos.y);
+      const victim=f.bodies.find(body=>body.id===b.id);
+      const age=(now-(this.fallen.get(victim?.playerId??'')??-9999))/600;
+      g.visible=age>=0.65; g.scale.setScalar(Math.min(1,Math.max(0,(age-0.65)*3)));
+      g.position.set(b.pos.x,b.z??0,b.pos.y);
     }
     for (const [id, g] of this.bodies)
       if (!liveBodies.has(id)) {
@@ -532,12 +559,17 @@ export class ThreeDView implements ViewRenderer {
     for (const pr of f.projectiles) {
       let k = this.knives.get(pr.id);
       if (!k) {
-        k = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.04, 0.1), new THREE.MeshBasicMaterial({ color: '#e5e7eb' }));
+        k = new THREE.Mesh(pr.kind==='plasma'?new THREE.SphereGeometry(0.16):new THREE.BoxGeometry(0.45,0.04,0.1),new THREE.MeshBasicMaterial({color:pr.kind==='plasma'?'#75faff':'#e5e7eb'}));
+        if(pr.kind==='plasma')k.add(new THREE.PointLight('#37dfff',3,3));
+        const trail=new THREE.Mesh(new THREE.ConeGeometry(0.075,0.85,8),new THREE.MeshBasicMaterial({color:pr.kind==='plasma'?'#00eeff':'#ffa968',transparent:true,opacity:0.6}));
+        trail.position.x=-0.44;trail.rotation.z=Math.PI/2;k.add(trail);
         this.scene.add(k);
         this.knives.set(pr.id, k);
       }
-      k.position.set(pr.pos.x, 0.8, pr.pos.y);
-      k.rotation.y = now / 50;
+      k.position.set(pr.pos.x,0.8+(pr.z??0),pr.pos.y);
+      k.rotation.y=-Math.atan2(pr.dir.y,pr.dir.x);
+      k.rotation.z=pr.kind==='plasma'||pr.stuck?0:now/65;
+      k.children[k.children.length-1]!.visible=!pr.stuck;
     }
     for (const [id, k] of this.knives)
       if (!liveKnives.has(id)) {
@@ -644,9 +676,9 @@ export class ThreeDView implements ViewRenderer {
       if (cone) {
         this.flash.angle = Math.min(Math.PI / 2.2, cone.halfAngle * 1.1);
         this.flash.distance = cone.range * 1.6;
-        this.flash.position.set(f.focus.x, this.mode === 'fp' ? 0.85 : 1.0, f.focus.y);
+        this.flash.position.set(f.focus.x, elevation+(this.mode === 'fp' ? 0.85 : 1.0), f.focus.y);
         const dir = this.mode === 'fp' ? this.yaw : cone.dir;
-        this.flashTarget.position.set(f.focus.x + Math.cos(dir) * 4, this.mode === 'fp' ? 0.85 + Math.sin(this.pitch) * 4 : 0.3, f.focus.y + Math.sin(dir) * 4);
+        this.flashTarget.position.set(f.focus.x + Math.cos(dir) * 4, elevation+(this.mode === 'fp' ? 0.85 + Math.sin(this.pitch) * 4 : 0.3), f.focus.y + Math.sin(dir) * 4);
       }
       if (darkVision) this.setFog('#04060d', darkVision * 0.45, darkVision * 1.35 + 1);
       else this.setFog('#04060d', 1, (f.vision?.cone?.range ?? 3) + 6);
@@ -723,7 +755,47 @@ export class ThreeDView implements ViewRenderer {
     OCCLUDER.uOccOn.value = !localPlayer ? 0 : this.mode === 'tp' ? (ghostView ? 0 : 1) : 2;
     OCCLUDER.uOccA.value.copy(this.camera.position);
     OCCLUDER.uOccB.value.set(f.focus.x, 0.7, f.focus.y);
+    const density=f.haze??0;
+    this.fog.far*=1-0.28*density;
+    this.fog.color.lerp(new THREE.Color(f.night?'#7184a2':'#c9dfeb'),density*0.48);
+    for(const b of this.beams.values())b.visible=false;
+    for(const p of f.players){
+      if(!p.flashlight||p.ghost)continue;
+      let b=this.beams.get(p.id);
+      if(!b){b=beam();this.beams.set(p.id,b);this.scene.add(b);}
+      const dir=p.local&&this.mode==='fp'?this.yaw:p.facing;
+      const len=p.local?f.vision?.cone?.range??0:(f.gear?.flashlightRange??8)*(1-density*0.28);
+      const slope=p.local&&this.mode==='fp'?this.pitch:-0.1;
+      const axis=new THREE.Vector3(Math.cos(dir),Math.sin(slope),Math.sin(dir)).normalize();
+      b.position.set(p.pos.x,(p.z??0)+0.84,p.pos.y).addScaledVector(axis,0.34);
+      b.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),axis);
+      b.visible=len>0;b.scale.set(len*0.32,len,len*0.32);
+      b.material.uniforms.mist!.value=density;b.material.uniforms.time!.value=rm?0:f.t;
+    }
+    const button=f.map.emergency,timer=f.emergency;
+    if(button&&timer){
+      const seconds=Math.ceil(timer.remaining||timer.cooldown);
+      const key=seconds+'-'+!!timer.remaining;
+      if(this.clockKey!==key){
+        if(this.clock){this.scene.remove(this.clock);disposeSprite(this.clock);}
+        this.clock=canvasSprite(160,160,0.96,g=>{
+          g.fillStyle='#152038';g.beginPath();g.arc(80,80,72,0,2*Math.PI);g.fill();
+          g.strokeStyle=timer.remaining?'#ff644a':'#ffde61';g.lineWidth=11;
+          g.beginPath();g.arc(80,80,68,-Math.PI/2,Math.PI*(1.5-2*timer.cooldown/Math.max(1,timer.duration)));g.stroke();
+          g.fillStyle='white';g.textAlign='center';g.font='bold 60px system-ui';g.fillText(String(seconds||'GO'),80,101);
+        });
+        this.clock.material.depthTest=true;this.scene.add(this.clock);this.clockKey=key;
+      }
+      this.clock!.position.set(button.x,1.83,button.y);
+      this.clock!.visible=true;
+      this.beacon.position.set(button.x,2,button.y);
+      this.beacon.intensity=timer.remaining?20+12*(rm?0:Math.sin(f.t*10)):0;
+    }else {if(this.clock)this.clock.visible=false;this.beacon.intensity=0;}
     this.renderer.render(this.scene, this.camera);
+    if(this.mode==='fp'&&localPlayer){
+      const action=Math.max(0,1-(now-(this.actions.get(localPlayer.id)??-9999))/420);
+      this.hands.render(this.renderer,f,localPlayer,this.camera.aspect,this.yaw,dt,action);
+    }
     this.frameMs = performance.now() - t0;
   }
 
@@ -1093,6 +1165,9 @@ export class ThreeDView implements ViewRenderer {
     this.arrowGeo?.dispose();
     this.arrowMat.dispose();
     for (const m of [this.inkHull, this.killHull, this.inkMats.thin, this.killMats.thin, this.arrowInk]) m.dispose();
+    this.hands.dispose();
+    if(this.clock)disposeSprite(this.clock);
+    for(const b of this.beams.values()){b.geometry.dispose();b.material.dispose();}
     this.renderer.dispose();
   }
 }

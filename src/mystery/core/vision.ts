@@ -1,3 +1,4 @@
+import { beamMist } from './haze';
 /**
  * Who can see what. Used by the server projection (hidden-information
  * enforcement), by bots (fair play) and by renderers (fog of war shape).
@@ -86,6 +87,7 @@ export function canSee(
 ): boolean {
   const v = visionShape(st, s, viewer);
   if (v.all) return true;
+  if (v.cone) v.cone.range *= 1-0.28*beamMist(m,viewer.pos,v.cone.dir,v.cone.range);
   const d = dist(viewer.pos, to);
   const night = MODES[st.modeId].flashlights;
   let candidate = d <= v.radius;

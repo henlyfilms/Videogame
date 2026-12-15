@@ -49,7 +49,7 @@ import {
 
 export type Quality = 'low' | 'medium' | 'high';
 export type OneShot = 'wave' | 'celebrate' | 'sulk' | 'scared' | 'knife-twirl' | 'gun-spin' | 'magnify' | 'shrug' | 'kill-lunge' | 'squish';
-export type Held = 'gun' | 'knife' | 'flashlight' | null;
+export type Held = 'bat'|'plasma'|'taser'|'gun' | 'knife' | 'flashlight' | null;
 
 export interface RigState {
   moving: boolean;
@@ -989,8 +989,8 @@ export function createBerry(cIn: Cosmetics, opts?: { quality?: Quality }): Berry
       p.leanX = 0.1 * mv;
       p.squash = Math.sin(t * 2) * 0.03;
     }
-    if (s.hold === 'gun' || s.hold === 'flashlight') p.armR = { x: -1.45, z: 0.12 };
-    else if (s.hold === 'knife') p.armR = { x: -1.1 + Math.sin(t * 3) * 0.08, z: 0.25 };
+    if (s.hold === 'gun' || s.hold === 'flashlight'||s.hold==='plasma'||s.hold==='taser') p.armR = { x: -1.45, z: 0.12 };
+    else if (s.hold === 'knife'||s.hold==='bat') p.armR = { x: -1.1 + Math.sin(t * 3) * 0.08, z: 0.25 };
     if (s.scared) {
       p.expr = 'scared';
       p.rollZ += Math.sin(t * 50) * 0.02;

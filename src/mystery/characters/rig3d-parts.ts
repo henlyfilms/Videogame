@@ -887,10 +887,17 @@ export function buildTop(d: BodyDims, leafCol = '#3fae4b'): Geo[] {
 // ---------------------------------------------------------------------------
 // Held props (in hand space: hand at origin, pointing +Z forward)
 
-export function buildProp(id: 'gun' | 'knife' | 'flashlight' | 'magnifier'): PartSet {
+export function buildProp(id: 'bat'|'plasma'|'taser'|'gun' | 'knife' | 'flashlight' | 'magnifier'): PartSet {
   const s: Geo[] = [];
   const glass: Geo[] = [];
   switch (id) {
+    case 'bat':
+      s.push(P.cyl(0.065,0.022,0.51,'#b67345',[0,0.17,0]),P.cyl(0.029,0.029,0.14,'#253145',[0,0,0]));
+      break;
+    case 'taser':
+    case 'plasma':
+      s.push(P.box(0.095,0.105,0.28,'#273853',[0,0.04,0.1]),P.box(0.108,0.046,0.19,id==='plasma'?'#2de1fe':'#ffee33',[0,0.056,0.13]));
+      break;
     case 'gun':
       s.push(P.box(0.06, 0.07, 0.2, '#4a5068', [0, 0.03, 0.08]), P.box(0.05, 0.1, 0.05, '#2f3446', [0, -0.03, 0.0], [0.3, 0, 0]), P.cyl(0.03, 0.03, 0.04, '#ff7a1a', [0, 0.035, 0.19], [Math.PI / 2, 0, 0]), P.sphere(0.015, '#14b8a6', [0.032, 0.04, 0.08]));
       break;

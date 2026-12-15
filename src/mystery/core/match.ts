@@ -379,7 +379,7 @@ export function killPlayer(
   if (leaveBody && cause !== 'ejected' && cause !== 'disconnect') {
     const body: Body = {
       id: nid(st, 'b'),
-      playerId: victim.id,
+      playerId: victim.id,z:victim.z,
       pos: { ...victim.pos },
       diedAt: st.t,
       cause,

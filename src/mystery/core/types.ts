@@ -158,6 +158,7 @@ export interface AssignedTask {
 export type DeathCause = 'knife' | 'thrown' | 'poison' | 'gun' | 'misfire' | 'ejected' | 'critical' | 'seeker' | 'disconnect';
 
 export interface Body {
+  z?:number;
   id: string;
   playerId: string;
   pos: Vec2;

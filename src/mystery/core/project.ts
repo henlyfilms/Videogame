@@ -142,7 +142,7 @@ export interface Snapshot {
   map: MatchState['mapId'];
   you: YouState;
   players: PublicPlayer[];
-  bodies: { id: string; playerId: string; pos: Vec2 }[];
+  bodies: { id: string; playerId: string; pos: Vec2; z?:number }[];
   projectiles: { id: string; pos: Vec2; dir: Vec2; kind?:'plasma'|'throw'; stuck?:boolean; z?:number }[];
   gunDrop: Vec2 | null;
   batteries: { id: string; pos: Vec2 }[];
@@ -292,7 +292,7 @@ export function project(st: MatchState, ctx: MatchCtx, viewerId: string, opts: P
     return pub;
   });
 
-  const bodies = st.bodies.filter((b) => sees(b.pos)).map((b) => ({ id: b.id, playerId: b.playerId, pos: rv(b.pos) }));
+  const bodies = st.bodies.filter((b) => sees(b.pos)).map((b) => ({ id: b.id, playerId: b.playerId,z:b.z, pos: rv(b.pos) }));
   const projectiles = st.projectiles.filter((p) => sees(p.pos)).map((p) => ({ id: p.id, pos: rv(p.pos), dir: p.dir,kind:p.kind,stuck:!!p.stuckUntil,z:p.z }));
   const gunDrop = st.gunDrop && (sees(st.gunDrop) || viewer.role === 'sheriff') ? rv(st.gunDrop) : null;
   const batteries = mode.flashlights ? st.batteries.filter((b) => sees(b.pos) || dist(b.pos, viewer.pos) < 3).map((b) => ({ id: b.id, pos: rv(b.pos) })) : [];

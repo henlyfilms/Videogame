@@ -1,3 +1,4 @@
+import { beamMist, hazeAt } from '../core/haze';
 /**
  * Builds the per-frame render description shared by the 2D and 3D views from
  * the latest snapshot / waiting-room state plus the realtime runtime.
@@ -98,6 +99,9 @@ export function buildFrame(opts: {
   const s = snap!;
   const me = s.you;
   const night = MODES[s.mode].flashlights;
+  const vision=clientVision(s,room.settings);
+  const haze=vision.cone?beamMist(map,local.pos,vision.cone.dir,vision.cone.range):hazeAt(map,local.pos);
+  if(vision.cone)vision.cone.range*=1-0.28*haze;
   for (const p of s.players) {
     const isMe = p.id === pid;
     if (!isMe && !p.pos) continue;
@@ -134,7 +138,7 @@ export function buildFrame(opts: {
     });
   }
   const cosOf = (id: string) => s.players.find((p) => p.id === id)?.cosmetics ?? room.players.find((p) => p.id === id)?.cosmetics;
-  const bodies = s.bodies.map((b) => ({ id: b.id, cosmetics: cosOf(b.playerId)!, pos: b.pos })).filter((b) => b.cosmetics);
+  const bodies = s.bodies.map((b) => ({ id: b.id, playerId:b.playerId,z:b.z, cosmetics: cosOf(b.playerId)!, pos: b.pos })).filter((b) => b.cosmetics);
   const crit = s.sabotage.active === 'meltdown' || s.sabotage.active === 'pressure';
   const pings: PingDraw[] = [];
   const liveKeys = new Set<string>();
@@ -165,10 +169,11 @@ export function buildFrame(opts: {
     litLanterns: new Set(s.litLanterns),
     highlight: ctx.highlight,
     near: ctx.near,
-    vision: clientVision(s, room.settings),
+    vision, haze, emergency: { cooldown:me.emergencyCooldown, remaining:me.emergencyIn, duration:room.settings.emergencyCooldown },
+    gear:room.settings,
     night,
     lightsSabotaged: s.sabotage.active === 'lights' && me.team !== 'murderers',
-    critical: crit,
+    critical: crit||me.emergencyIn>0,
     reducedMotion: prefs.reducedMotion,
     highVisibility: prefs.highVisibility,
     footprints: me.role === 'detective' && me.alive,
