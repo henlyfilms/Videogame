@@ -303,6 +303,16 @@ b.cam(75, 63, 'Front Steps').cam(92, 45.5, 'Ballroom Doors').cam(129, 21, 'Attic
 
 export const MANOR_MAP = b.build({
   id: 'manor',
+  deck: {
+    name: 'Minstrels’ Gallery', floor: 1,
+    slabs: [[66, 36, 18, 3], [64, 39, 4, 15], [82, 39, 4, 15], [66, 54, 18, 3]],
+    lantern: { x: 75, y: 55.5 },
+    links: [
+      { kind: 'stairs', bottom: { x: 71, y: 42.5 }, top: { x: 71, y: 38 } },
+      { kind: 'stairs', bottom: { x: 79, y: 42.5 }, top: { x: 79, y: 38 } },
+      { kind: 'chute', bottom: { x: 48, y: 20 }, top: { x: 84, y: 49 } },
+    ],
+  },
   name: 'Hollowberry Manor',
   tagline: 'The orchard is ripe, the candles are low, and the will is missing.',
   w: 150,

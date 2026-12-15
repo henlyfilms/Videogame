@@ -1,12 +1,12 @@
 # Marion v2 · feat/marion-hq-mystery-v2
-Latest implementation SHA 9159aea (before this checkpoint)
+Latest implementation SHA dbb5d8f (before this checkpoint)
 - [x] 1 Dual builds, server and audio
 - [x] 2 Live Christmas HQ and arcade
 - [x] 3 Movement, equipment, meetings and fruit
 - [~] 4 Vertical maps and collision
 - [ ] 5 Sandbox, parity, production QA
 Base AGENTS.md reviewed. Preserve RoomHost room codes, bot settings and reconnect grace.
-Next: Connect traversal to input, simulation and bot routes.
+Next: Lock authoritative traversal and lobby freeze.
 Phase 1 passed 513 tests, tsc, both builds, private-module scan and offline 18-track QA. Shared src/audio/mode.ts.
 Office data contract src/office/model.ts. World in XZ, north at negative Z.
 Phase 2 passed tsc, 525 tests, build, scripts/qa/lodge.mjs and targeted reshoot. Live scans are local on demand, use transcript files (no SQLite), 96 recent tails, three sessions per provider per page.

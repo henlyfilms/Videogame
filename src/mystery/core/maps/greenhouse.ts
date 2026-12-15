@@ -289,6 +289,15 @@ b.cam(89, 44, 'East Spine').cam(68, 71, 'Galley Spoke').cam(36, 77, 'Infirmary R
 
 export const GREENHOUSE_MAP = b.build({
   id: 'greenhouse',
+  deck: {
+    name: 'Glass Mezzanine', floor: 1,
+    slabs: [[60, 40, 18, 3], [60, 43, 3, 18], [75, 43, 3, 18], [60, 61, 18, 3]],
+    lantern: { x: 69, y: 62.5 },
+    links: [
+      { kind: 'spiral', bottom: { x: 69, y: 45 }, top: { x: 69, y: 41.5 } },
+      { kind: 'spiral', bottom: { x: 72, y: 60.5 }, top: { x: 75.5, y: 60.5 } },
+    ],
+  },
   name: 'Orbital Greenhouse',
   tagline: 'Berries grow sweeter in zero-g. So do grudges.',
   w: 152,

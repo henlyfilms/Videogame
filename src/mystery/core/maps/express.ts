@@ -300,6 +300,15 @@ b.cam(140, 60, 'Engine Platform').cam(98, 85, 'Service Road').cam(75, 83, 'Shed 
 
 export const EXPRESS_MAP = b.build({
   id: 'express',
+  deck: {
+    name: 'Sleeper Observation Deck', floor: 1,
+    slabs: [[77, 53, 16, 4], [77, 57, 3, 10], [90, 57, 3, 10], [77, 67, 16, 3]],
+    lantern: { x: 85, y: 68.5 },
+    links: [
+      { kind: 'stairs', bottom: { x: 81, y: 59 }, top: { x: 81, y: 55 } },
+      { kind: 'hatch', bottom: { x: 91.5, y: 64 }, top: { x: 91.5, y: 64 } },
+    ],
+  },
   name: 'Midnight Express',
   tagline: 'Snowed in at the last stop. Someone is not getting off.',
   w: 166,
