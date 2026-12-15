@@ -1,9 +1,10 @@
 # Marion v2 · feat/marion-hq-mystery-v2
-Latest implementation SHA c040490 (before this checkpoint)
-- [~] 1 Dual builds, server and audio
-- [ ] 2 Live Christmas HQ and arcade
+Latest implementation SHA 3676124 (before this checkpoint)
+- [x] 1 Dual builds, server and audio
+- [~] 2 Live Christmas HQ and arcade
 - [ ] 3 Movement, equipment, meetings and fruit
 - [ ] 4 Vertical maps and collision
 - [ ] 5 Sandbox, parity, production QA
 Base AGENTS.md reviewed. Preserve RoomHost room codes, bot settings and reconnect grace.
-Next: Run phase one dual-mode gate.
+Next: Define live office contracts, tail sessions and build HQ.
+Phase 1 passed 513 tests, tsc, both builds, private-module scan and offline 18-track QA. Shared src/audio/mode.ts.
