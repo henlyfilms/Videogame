@@ -16,7 +16,7 @@
  * server's `sanitizeCosmetics` never look at it.
  */
 import type { Cosmetics, PlayerStats } from '../core/types';
-import { BACK, BERRIES, BROWS, defaultCosmetics, EMOTES, EYES, FACE, HAIR, HATS, MAX_EMOTES, MOUTHS, NAMEPLATES, OUTFITS, PATTERNS, PETS, VICTORY, type CatalogItem } from './catalog';
+import { BACK, BERRIES, BROWS, sanitizeCosmetics, EMOTES, EYES, FACE, HAIR, HATS, MAX_EMOTES, MOUTHS, NAMEPLATES, OUTFITS, PATTERNS, PETS, VICTORY, type CatalogItem } from './catalog';
 
 // ---------------------------------------------------------------------------
 // Currency
@@ -75,7 +75,7 @@ export const SLOT_LABEL: Record<ShopSlot, string> = {
 };
 
 /** Seeds per rarity. */
-export const RARITY_PRICE: Record<Rarity, number> = { common: 25, rare: 50, epic: 90, legendary: 150 };
+export const RARITY_PRICE: Record<Rarity, number> = { common: 0, rare: 0, epic: 0, legendary: 0 };
 export const RARITY_LABEL: Record<Tier, string> = { free: 'Free', common: 'Common', rare: 'Rare', epic: 'Epic', legendary: 'Legendary' };
 
 /**
@@ -129,9 +129,8 @@ export function tierOf(key: string): Tier {
 }
 
 /** Price in Seeds (0 = free). */
-export function priceOf(key: string): number {
-  const r = TIER.get(key);
-  return r ? RARITY_PRICE[r] : 0;
+export function priceOf(_key: string): number {
+  return 0;
 }
 
 export interface ShopItem {
@@ -160,13 +159,10 @@ export function slotItems(slot: ShopSlot): ShopItem[] {
 
 /** Items that cost Seeds in a slot, cheapest first (shop order). */
 export function shopItems(slot: ShopSlot): ShopItem[] {
-  const order: Tier[] = ['common', 'rare', 'epic', 'legendary'];
-  return slotItems(slot)
-    .filter((i) => i.price > 0)
-    .sort((a, b) => order.indexOf(a.tier) - order.indexOf(b.tier));
+  return slotItems(slot);
 }
 
-export const ALL_PRICED_KEYS: readonly string[] = [...TIER.keys()];
+export const ALL_PRICED_KEYS: readonly string[] = [];
 
 // ---------------------------------------------------------------------------
 // Featured bundles
@@ -184,10 +180,10 @@ export interface Bundle {
 }
 
 export const BUNDLES: readonly Bundle[] = [
-  { id: 'detective', name: 'Night Detective', blurb: 'For whoever is always first to the body.', items: ['hat:deerstalker', 'outfit:trench', 'pet:ghosty', 'nameplate:neon'], price: 120, colors: ['#3b2a5e', '#151a33'], motif: 'dots' },
-  { id: 'pilot', name: 'Star Pilot', blurb: 'Helmet, suit, jetpack and a drone wingmate.', items: ['hat:spacehelmet', 'outfit:spacesuit', 'back:jetpack', 'pet:drone'], price: 250, colors: ['#1d5fa8', '#0b1d3a'], motif: 'stars' },
-  { id: 'garden', name: 'Garden Party', blurb: 'Leafy hair, sprout hat and a bee friend.', items: ['hair:leafy', 'hat:sprout', 'back:fairywings', 'pet:bee', 'nameplate:leaf'], price: 150, colors: ['#4f9a2d', '#18451f'], motif: 'waves' },
-  { id: 'royal', name: 'Royal Jam', blurb: 'Crowned, caped and golden.', items: ['hat:gemcrown', 'outfit:cape', 'nameplate:gold', 'victory:confetti'], price: 330, colors: ['#b0322f', '#4a0f22'], motif: 'stripes' },
+  { id: 'detective', name: 'Night Detective', blurb: 'For whoever is always first to the body.', items: ['hat:deerstalker', 'outfit:trench', 'pet:ghosty', 'nameplate:neon'], price: 0, colors: ['#3b2a5e', '#151a33'], motif: 'dots' },
+  { id: 'pilot', name: 'Star Pilot', blurb: 'Helmet, suit, jetpack and a drone wingmate.', items: ['hat:spacehelmet', 'outfit:spacesuit', 'back:jetpack', 'pet:drone'], price: 0, colors: ['#1d5fa8', '#0b1d3a'], motif: 'stars' },
+  { id: 'garden', name: 'Garden Party', blurb: 'Leafy hair, sprout hat and a bee friend.', items: ['hair:leafy', 'hat:sprout', 'back:fairywings', 'pet:bee', 'nameplate:leaf'], price: 0, colors: ['#4f9a2d', '#18451f'], motif: 'waves' },
+  { id: 'royal', name: 'Royal Jam', blurb: 'Crowned, caped and golden.', items: ['hat:gemcrown', 'outfit:cape', 'nameplate:gold', 'victory:confetti'], price: 0, colors: ['#b0322f', '#4a0f22'], motif: 'stripes' },
 ];
 
 export function bundleById(id: string): Bundle | undefined {
@@ -199,20 +195,14 @@ export function bundleFullPrice(b: Bundle): number {
   return b.items.reduce((s, k) => s + priceOf(k), 0);
 }
 
-const round5 = (n: number): number => Math.max(0, Math.round(n / 5) * 5);
 
 /** What the bundle costs given what is already owned (0 = all owned). */
-export function bundlePrice(b: Bundle, owned: Iterable<string>): number {
-  const have = new Set(owned);
-  const full = bundleFullPrice(b);
-  const left = b.items.filter((k) => !have.has(k)).reduce((s, k) => s + priceOf(k), 0);
-  if (left === 0) return 0;
-  if (left === full) return b.price;
-  return Math.max(5, round5((left * b.price) / full));
+export function bundlePrice(_b: Bundle, _owned: Iterable<string>): number {
+  return 0;
 }
 
-export function bundleDiscount(b: Bundle): number {
-  return Math.round((1 - b.price / bundleFullPrice(b)) * 100);
+export function bundleDiscount(_b: Bundle): number {
+  return 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -224,11 +214,8 @@ export interface Wallet {
   owned: string[];
 }
 
-export function isOwned(owned: Iterable<string> | ReadonlySet<string>, key: string): boolean {
-  if (priceOf(key) === 0) return true;
-  if (owned instanceof Set) return owned.has(key);
-  for (const k of owned) if (k === key) return true;
-  return false;
+export function isOwned(_owned: Iterable<string>, key: string): boolean {
+  return parseKey(key) !== null;
 }
 
 /** Every item key the look uses (one per emote). */
@@ -282,32 +269,16 @@ export function applyItems(c: Cosmetics, keys: readonly string[]): Cosmetics {
 }
 
 /** Swap anything locked in `c` for the fallback look's item (or the default). */
-export function restrictToOwned(c: Cosmetics, owned: Iterable<string>, fallback: Cosmetics = defaultCosmetics()): Cosmetics {
-  const have = new Set(owned);
-  const def = defaultCosmetics();
-  const out: Record<string, unknown> = { ...c };
-  for (const slot of SHOP_SLOTS) {
-    if (slot === 'emotes') continue;
-    if (isOwned(have, itemKey(slot, String(c[slot])))) continue;
-    const fb = String(fallback[slot]);
-    out[slot] = isOwned(have, itemKey(slot, fb)) ? fb : def[slot];
-  }
-  let emotes = c.emotes.filter((e) => isOwned(have, itemKey('emotes', e)));
-  if (!emotes.length) emotes = fallback.emotes.filter((e) => isOwned(have, itemKey('emotes', e)));
-  if (!emotes.length) emotes = [...def.emotes];
-  out.emotes = emotes;
-  return out as unknown as Cosmetics;
+export function restrictToOwned(c: Cosmetics, _owned: Iterable<string>, _fallback?: Cosmetics): Cosmetics {
+  return sanitizeCosmetics(c);
 }
 
 export type PurchaseResult = { ok: true; wallet: Wallet; spent: number } | { ok: false; reason: 'owned' | 'funds' | 'invalid'; short?: number };
 
 /** Spend `price` Seeds for `keys`. Never overspends; never charges for nothing. */
-export function purchase(w: Wallet, keys: readonly string[], price: number): PurchaseResult {
-  if (!keys.length || !Number.isFinite(price) || price < 0 || keys.some((k) => !TIER.has(k))) return { ok: false, reason: 'invalid' };
-  const fresh = keys.filter((k) => !w.owned.includes(k));
-  if (!fresh.length) return { ok: false, reason: 'owned' };
-  if (price > w.seeds) return { ok: false, reason: 'funds', short: price - w.seeds };
-  return { ok: true, spent: price, wallet: { seeds: w.seeds - price, owned: [...w.owned, ...fresh] } };
+export function purchase(_w: Wallet, keys: readonly string[], price: number): PurchaseResult {
+  if (!keys.length || !Number.isFinite(price) || price < 0 || keys.some((k) => !parseKey(k))) return { ok: false, reason: 'invalid' };
+  return { ok: false, reason: 'owned' };
 }
 
 export function buyItem(w: Wallet, key: string): PurchaseResult {

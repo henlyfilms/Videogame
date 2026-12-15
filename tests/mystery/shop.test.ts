@@ -17,7 +17,6 @@ import {
   parseKey,
   priceOf,
   purchase,
-  RARITY_PRICE,
   restrictToOwned,
   sanitizeOwned,
   sanitizeSeeds,
@@ -26,7 +25,6 @@ import {
   SLOT_ITEMS,
   slotItems,
   STARTING_SEEDS,
-  wornKeys,
   type Wallet,
 } from '../../src/mystery/characters/shop';
 import { defaultPrefs, loadPrefs, savePrefs } from '../../src/mystery/client/prefs';
@@ -39,7 +37,8 @@ describe('shop price table', () => {
         const key = itemKey(slot, it.id);
         all.add(key);
         const p = priceOf(key);
-        expect(p === 0 || Object.values(RARITY_PRICE).includes(p), key).toBe(true);
+        expect(p, key).toBe(0);
+        expect(isOwned([], key)).toBe(true);
         expect(parseKey(key)).toEqual({ slot, id: it.id });
       }
     }
@@ -49,29 +48,15 @@ describe('shop price table', () => {
     expect(parseKey('nope:tophat')).toBeNull();
   });
 
-  it('keeps the starter look free and about half of every slot free', () => {
-    for (const k of wornKeys(defaultCosmetics())) expect(priceOf(k), k).toBe(0);
-    for (const slot of SHOP_SLOTS) {
-      const items = slotItems(slot);
-      const free = items.filter((i) => i.price === 0).length;
-      expect(free / items.length, slot).toBeGreaterThanOrEqual(0.4);
-      expect(free / items.length, slot).toBeLessThanOrEqual(0.7);
-      expect(shopItems(slot).length, slot).toBe(items.length - free);
-    }
-  });
-
-  it('bundles hold only priced items and are discounted', () => {
-    expect(BUNDLES.length).toBeGreaterThanOrEqual(2);
-    expect(BUNDLES.length).toBeLessThanOrEqual(4);
-    for (const b of BUNDLES) {
-      for (const k of b.items) expect(priceOf(k), k).toBeGreaterThan(0);
-      expect(b.price).toBeLessThan(bundleFullPrice(b));
-      expect(bundleDiscount(b)).toBeGreaterThan(0);
-      expect(bundlePrice(b, [])).toBe(b.price);
-      expect(bundlePrice(b, b.items)).toBe(0);
-      const partial = bundlePrice(b, [b.items[0]!]);
-      expect(partial).toBeGreaterThan(0);
-      expect(partial).toBeLessThan(b.price);
+  it('lists every cosmetic and offers every bundle for free', () => {
+    expect(ALL_PRICED_KEYS).toEqual([]);
+    for (const slot of SHOP_SLOTS) expect(shopItems(slot)).toEqual(slotItems(slot));
+    for (const bundle of BUNDLES) {
+      expect(bundle.price).toBe(0);
+      expect(bundlePrice(bundle, [])).toBe(0);
+      expect(bundleFullPrice(bundle)).toBe(0);
+      expect(bundleDiscount(bundle)).toBe(0);
+      for (const key of bundle.items) expect(isOwned([], key)).toBe(true);
     }
   });
 
@@ -81,7 +66,6 @@ describe('shop price table', () => {
       const c = randomCosmetics(s);
       expect(sanitizeCosmetics(c)).toEqual(c);
     }
-    expect(Object.values(MARION_BOT_LOOKS).some((c) => wornKeys(c).some((k) => priceOf(k) > 0))).toBe(true);
     for (const c of Object.values(MARION_BOT_LOOKS)) expect(sanitizeCosmetics(c)).toEqual(c);
   });
 });
@@ -111,36 +95,16 @@ describe('match earnings', () => {
 
 describe('purchases', () => {
   const w = (seeds: number, owned: string[] = []): Wallet => ({ seeds, owned });
-  it('buys an item, spends exactly its price and marks it owned', () => {
-    const r = buyItem(w(100), 'hat:tophat');
-    expect(r.ok).toBe(true);
-    if (!r.ok) return;
-    expect(r.spent).toBe(priceOf('hat:tophat'));
-    expect(r.wallet.seeds).toBe(100 - priceOf('hat:tophat'));
-    expect(isOwned(r.wallet.owned, 'hat:tophat')).toBe(true);
-  });
-  it('never overspends', () => {
-    const r = buyItem(w(priceOf('hat:halo') - 1), 'hat:halo');
-    expect(r).toEqual({ ok: false, reason: 'funds', short: 1 });
-    const b = BUNDLES[0]!;
-    expect(buyBundle(w(b.price - 5), b.id)).toMatchObject({ ok: false, reason: 'funds', short: 5 });
-    expect(purchase(w(10), ['hat:tophat'], -5)).toEqual({ ok: false, reason: 'invalid' });
-  });
-  it('does not charge twice or for free/unknown items', () => {
-    expect(buyItem(w(500, ['hat:tophat']), 'hat:tophat')).toEqual({ ok: false, reason: 'owned' });
-    expect(buyItem(w(500), 'hat:none').ok).toBe(false);
-    expect(buyItem(w(500), 'hat:bogus').ok).toBe(false);
-    expect(buyBundle(w(500), 'nope').ok).toBe(false);
-  });
-  it('bundles charge only for what is missing', () => {
-    const b = BUNDLES[0]!;
-    const have = [b.items[0]!];
-    const r = buyBundle(w(1000, have), b.id);
-    expect(r.ok).toBe(true);
-    if (!r.ok) return;
-    expect(r.spent).toBe(bundlePrice(b, have));
-    expect(new Set(r.wallet.owned)).toEqual(new Set(b.items));
-    expect(buyBundle(r.wallet, b.id)).toEqual({ ok: false, reason: 'owned' });
+  it('keeps every item and bundle available with an empty wallet', () => {
+    const wallet = w(0);
+    for (const slot of SHOP_SLOTS) {
+      for (const item of shopItems(slot)) expect(buyItem(wallet, item.key)).toEqual({ ok: false, reason: 'owned' });
+    }
+    for (const bundle of BUNDLES) expect(buyBundle(wallet, bundle.id)).toEqual({ ok: false, reason: 'owned' });
+    expect(purchase(wallet, ['hat:nope'], 0)).toEqual({ ok: false, reason: 'invalid' });
+    expect(purchase(wallet, ['hat:halo'], -1)).toEqual({ ok: false, reason: 'invalid' });
+    expect(buyBundle(wallet, 'nope')).toEqual({ ok: false, reason: 'invalid' });
+    expect(wallet).toEqual({ seeds: 0, owned: [] });
   });
   it('equips items and keeps emote wheels within the limit', () => {
     const c = applyItem(defaultCosmetics(), 'hat:halo');
@@ -153,7 +117,7 @@ describe('purchases', () => {
   it('restricts a random look to owned items', () => {
     for (let s = 0; s < 30; s++) {
       const c = restrictToOwned(randomCosmetics(s), [], defaultCosmetics());
-      for (const k of wornKeys(c)) expect(priceOf(k), k).toBe(0);
+      expect(c).toEqual(randomCosmetics(s));
       expect(sanitizeCosmetics(c)).toEqual(c);
     }
     const kept = restrictToOwned({ ...defaultCosmetics(), hat: 'halo' }, ['hat:halo']);

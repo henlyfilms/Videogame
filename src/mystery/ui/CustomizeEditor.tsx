@@ -29,9 +29,9 @@ import {
   type CatalogItem,
 } from '../characters/catalog';
 import { drawBerry, drawEmoteBubble, drawNameplate, drawPet } from '../characters/draw2d';
-import { isOwned, itemKey, priceOf, restrictToOwned, type ShopSlot } from '../characters/shop';
+import type { ShopSlot } from '../characters/shop';
 import { sfx } from '../audio/sfx';
-import { MIcon, SeedGlyph } from './common';
+import { MIcon } from './common';
 
 export interface CustomizeEditorProps {
   value: Cosmetics;
@@ -42,13 +42,6 @@ export interface CustomizeEditorProps {
   takenColors?: number[];
   /** Shows the big pill "Done" button. */
   onDone?(): void;
-  /**
-   * Shop ownership. When given, priced items not in `owned` show a lock and
-   * their price, and tapping one calls `onLocked` instead of equipping it.
-   * Omitted: everything is selectable (no shop).
-   */
-  owned?: readonly string[];
-  onLocked?(key: string): void;
 }
 
 type TabId = 'berry' | 'colour' | 'face' | 'hair' | 'hat' | 'faceacc' | 'outfit' | 'back' | 'pet' | 'nameplate' | 'emotes' | 'victory';
@@ -241,15 +234,6 @@ export const EDITOR_CSS = `
 .mmce-badge{position:absolute;top:4px;right:5px;font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px;background:#0b0d10;border:1px solid #fff;color:#fff}
 .mmce-count{font-family:var(--mm-display,'Oswald','Arial Narrow',sans-serif);font-size:14px;letter-spacing:.06em;text-transform:uppercase;color:var(--ce-muted)}
 .mmce-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.mmce-item.locked img,.mmce-item.locked .mmce-ph{opacity:.45;filter:saturate(.5)}
-.mmce-item.locked{background:#1d2128;border-style:dashed}
-.mmce-lock{position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:#0b0d10;border:1.5px solid #fff;color:#ffd426}
-.mmce-own{position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:#1f9d4c;border:1.5px solid #c8ffd9;color:#fff;animation:mmce-in .3s cubic-bezier(.3,1.6,.5,1) both}
-.mmce-price{display:inline-flex;align-items:center;gap:3px;margin-top:1px;padding:1px 9px 1px 4px;border-radius:999px;background:#0b0d10;border:1.5px solid rgba(255,255,255,.8);
-  font-family:var(--mm-display,'Oswald','Arial Narrow',sans-serif);font-weight:600;font-size:14px;line-height:18px;letter-spacing:.04em;color:#fff;white-space:nowrap}
-.mmce-price.short{color:#ff9d9d}
-.mmce-item[data-tier=rare]{--tier:#5fb4ff}.mmce-item[data-tier=epic]{--tier:#c58cff}.mmce-item[data-tier=legendary]{--tier:#ffcf4a}
-.mmce-item[data-tier]::before{content:'';position:absolute;left:6px;right:6px;top:3px;height:3px;border-radius:2px;background:var(--tier,transparent);opacity:.9}
 @keyframes mmce-item{from{opacity:0;transform:translateY(8px) scale(.9)}to{opacity:1;transform:none}}
 @keyframes mmce-page{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:none}}
 @keyframes mmce-in{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:none}}
@@ -292,18 +276,7 @@ interface GridItem {
   swatch?: string;
   dim?: boolean;
   badge?: string;
-  /** Seeds price pill under the thumbnail. */
-  price?: number;
-  /** The price pill turns red (can't afford). */
-  short?: boolean;
-  /** Not owned: dimmed with a lock (wardrobe). */
-  locked?: boolean;
-  /** Owned check (shop). */
-  owned?: boolean;
-  /** Rarity stripe. */
-  tier?: string;
-  /** Hide the name (shop tiles show the price instead; the name stays in aria-label + title). */
-  hideLabel?: boolean;
+
 }
 
 export function Grid(props: { label: string; items: GridItem[]; selected: string[]; onSelect(id: string): void; multi?: boolean; variant?: 'wide' | 'swatches' | 'plate' }): JSX.Element {
@@ -371,37 +344,20 @@ export function Grid(props: { label: string; items: GridItem[]; selected: string
           <button
             key={it.id}
             type="button"
-            className={`mmce-item${it.dim ? ' taken' : ''}${it.locked ? ' locked' : ''}${variant === 'plate' ? ' plate' : ''}`}
+            className={`mmce-item${it.dim ? ' taken' : ''}${variant === 'plate' ? ' plate' : ''}`}
             role={multi ? undefined : 'radio'}
             aria-checked={multi ? undefined : on}
             aria-pressed={multi ? on : undefined}
-            aria-label={it.label + (it.badge ? ` (${it.badge})` : '') + (it.locked ? `, locked, ${it.price ?? 0} Seeds` : it.owned ? ', owned' : it.price ? `, ${it.price} Seeds` : '')}
-            title={it.hideLabel ? it.label : undefined}
+            aria-label={it.label + (it.badge ? ` (${it.badge})` : '')}
             data-item={it.id}
-            data-tier={it.tier && it.tier !== 'free' && it.tier !== 'common' ? it.tier : undefined}
             style={{ ['--i' as string]: i } as React.CSSProperties}
             tabIndex={i === focus ? 0 : -1}
             onFocus={() => setFocus(i)}
             onClick={() => onSelect(it.id)}
           >
             {it.swatch ? <span className="mmce-sw" style={{ background: it.swatch }} /> : it.thumb ? <img src={it.thumb} alt="" draggable={false} /> : <span className="mmce-ph" />}
-            {it.hideLabel ? null : <span className="mmce-label">{it.label}</span>}
-            {it.price && !it.owned ? (
-              <span className={`mmce-price${it.short ? ' short' : ''}`}>
-                <SeedGlyph size={16} />
-                {it.price}
-              </span>
-            ) : null}
+            <span className="mmce-label">{it.label}</span>
             {it.badge ? <span className="mmce-badge">{it.badge}</span> : null}
-            {it.locked ? (
-              <span className="mmce-lock" aria-hidden>
-                <MIcon name="lock" size={13} stroke={2.6} />
-              </span>
-            ) : it.owned ? (
-              <span className="mmce-own" aria-hidden>
-                <MIcon name="check" size={14} stroke={3} />
-              </span>
-            ) : null}
           </button>
         );
       })}
@@ -570,22 +526,12 @@ export function PreviewCanvas({ value, name, emote, preview, className = 'mmce-c
 // Editor
 
 export function CustomizeEditor(props: CustomizeEditorProps): JSX.Element {
-  const { onChange, onNameChange, takenColors, onLocked } = props;
+  const { onChange, onNameChange, takenColors } = props;
   const value = useMemo(() => sanitizeCosmetics(props.value), [props.value]);
   const [tab, setTab] = useState<TabId>('berry');
   const [previewEmote, setPreviewEmote] = useState<string | null>(null);
   const name = props.name ?? '';
-  const ownedSet = useMemo(() => (props.owned ? new Set(props.owned) : null), [props.owned]);
-  /** The item's key when the shop is on and it isn't owned yet. */
-  const lockedKey = (slot: ShopSlot, id: string): string | null => (ownedSet && !isOwned(ownedSet, itemKey(slot, id)) ? itemKey(slot, id) : null);
-  /** Equip unless locked (then hand the item to the shop). */
-  const pick = (slot: ShopSlot, id: string, apply: () => void): void => {
-    const k = lockedKey(slot, id);
-    if (k) {
-      sfx.play('shop.locked');
-      onLocked?.(k);
-      return;
-    }
+  const pick = (apply: () => void): void => {
     sfx.play('ui.equip');
     apply();
   };
@@ -604,8 +550,7 @@ export function CustomizeEditor(props: CustomizeEditorProps): JSX.Element {
 
   const thumbItems = (list: readonly CatalogItem[], slot: ShopSlot): GridItem[] =>
     list.map((it) => {
-      const lk = lockedKey(slot, it.id);
-      return { id: it.id, label: it.name, thumb: slotThumb(slot, it.id, value, name), locked: !!lk, price: lk ? priceOf(lk) : undefined };
+      return { id: it.id, label: it.name, thumb: slotThumb(slot, it.id, value, name) };
     });
 
   let body: ReactNode = null;
@@ -613,9 +558,9 @@ export function CustomizeEditor(props: CustomizeEditorProps): JSX.Element {
     case 'berry':
       body = (
         <>
-          <Grid label="Berry type" items={thumbItems(BERRIES, 'berry')} selected={[value.berry]} onSelect={(id) => pick('berry', id, () => set({ berry: id as Cosmetics['berry'] }))} />
+          <Grid label="Berry type" items={thumbItems(BERRIES, 'berry')} selected={[value.berry]} onSelect={(id) => pick(() => set({ berry: id as Cosmetics['berry'] }))} />
           <h3 className="mmce-h">Pattern</h3>
-          <Grid label="Pattern" items={thumbItems(PATTERNS, 'pattern')} selected={[value.pattern]} onSelect={(id) => pick('pattern', id, () => set({ pattern: id }))} />
+          <Grid label="Pattern" items={thumbItems(PATTERNS, 'pattern')} selected={[value.pattern]} onSelect={(id) => pick(() => set({ pattern: id }))} />
         </>
       );
       break;
@@ -637,18 +582,18 @@ export function CustomizeEditor(props: CustomizeEditorProps): JSX.Element {
       body = (
         <>
           <h3 className="mmce-h">Eyes</h3>
-          <Grid label="Eyes" items={thumbItems(EYES, 'eyes')} selected={[value.eyes]} onSelect={(id) => pick('eyes', id, () => set({ eyes: id }))} />
+          <Grid label="Eyes" items={thumbItems(EYES, 'eyes')} selected={[value.eyes]} onSelect={(id) => pick(() => set({ eyes: id }))} />
           <h3 className="mmce-h">Brows</h3>
-          <Grid label="Brows" items={thumbItems(BROWS, 'brows')} selected={[value.brows]} onSelect={(id) => pick('brows', id, () => set({ brows: id }))} />
+          <Grid label="Brows" items={thumbItems(BROWS, 'brows')} selected={[value.brows]} onSelect={(id) => pick(() => set({ brows: id }))} />
           <h3 className="mmce-h">Mouth</h3>
-          <Grid label="Mouth" items={thumbItems(MOUTHS, 'mouth')} selected={[value.mouth]} onSelect={(id) => pick('mouth', id, () => set({ mouth: id }))} />
+          <Grid label="Mouth" items={thumbItems(MOUTHS, 'mouth')} selected={[value.mouth]} onSelect={(id) => pick(() => set({ mouth: id }))} />
         </>
       );
       break;
     case 'hair':
       body = (
         <>
-          <Grid label="Hair style" items={thumbItems(HAIR, 'hair')} selected={[value.hair]} onSelect={(id) => pick('hair', id, () => set({ hair: id }))} />
+          <Grid label="Hair style" items={thumbItems(HAIR, 'hair')} selected={[value.hair]} onSelect={(id) => pick(() => set({ hair: id }))} />
           <h3 className="mmce-h">Hair colour</h3>
           <Grid
             label="Hair colour"
@@ -664,22 +609,22 @@ export function CustomizeEditor(props: CustomizeEditorProps): JSX.Element {
       );
       break;
     case 'hat':
-      body = <Grid label="Hat" items={thumbItems(HATS, 'hat')} selected={[value.hat]} onSelect={(id) => pick('hat', id, () => set({ hat: id }))} />;
+      body = <Grid label="Hat" items={thumbItems(HATS, 'hat')} selected={[value.hat]} onSelect={(id) => pick(() => set({ hat: id }))} />;
       break;
     case 'faceacc':
-      body = <Grid label="Face accessory" items={thumbItems(FACE, 'face')} selected={[value.face]} onSelect={(id) => pick('face', id, () => set({ face: id }))} />;
+      body = <Grid label="Face accessory" items={thumbItems(FACE, 'face')} selected={[value.face]} onSelect={(id) => pick(() => set({ face: id }))} />;
       break;
     case 'outfit':
-      body = <Grid label="Outfit" items={thumbItems(OUTFITS, 'outfit')} selected={[value.outfit]} onSelect={(id) => pick('outfit', id, () => set({ outfit: id }))} />;
+      body = <Grid label="Outfit" items={thumbItems(OUTFITS, 'outfit')} selected={[value.outfit]} onSelect={(id) => pick(() => set({ outfit: id }))} />;
       break;
     case 'back':
-      body = <Grid label="Back item" items={thumbItems(BACK, 'back')} selected={[value.back]} onSelect={(id) => pick('back', id, () => set({ back: id }))} />;
+      body = <Grid label="Back item" items={thumbItems(BACK, 'back')} selected={[value.back]} onSelect={(id) => pick(() => set({ back: id }))} />;
       break;
     case 'pet':
-      body = <Grid label="Pet" items={thumbItems(PETS, 'pet')} selected={[value.pet]} onSelect={(id) => pick('pet', id, () => set({ pet: id }))} />;
+      body = <Grid label="Pet" items={thumbItems(PETS, 'pet')} selected={[value.pet]} onSelect={(id) => pick(() => set({ pet: id }))} />;
       break;
     case 'nameplate':
-      body = <Grid label="Nameplate" variant="plate" items={thumbItems(NAMEPLATES, 'nameplate')} selected={[value.nameplate]} onSelect={(id) => pick('nameplate', id, () => set({ nameplate: id }))} />;
+      body = <Grid label="Nameplate" variant="plate" items={thumbItems(NAMEPLATES, 'nameplate')} selected={[value.nameplate]} onSelect={(id) => pick(() => set({ nameplate: id }))} />;
       break;
     case 'emotes':
       body = (
@@ -693,7 +638,7 @@ export function CustomizeEditor(props: CustomizeEditorProps): JSX.Element {
             items={thumbItems(EMOTES, 'emotes').map((it) => ({ ...it, badge: value.emotes.includes(it.id) ? String(value.emotes.indexOf(it.id) + 1) : undefined }))}
             selected={value.emotes}
             onSelect={(id) =>
-              pick('emotes', id, () => {
+              pick(() => {
                 setPreviewEmote(id);
                 const has = value.emotes.includes(id);
                 if (has) {
@@ -713,7 +658,7 @@ export function CustomizeEditor(props: CustomizeEditorProps): JSX.Element {
           items={thumbItems(VICTORY, 'victory')}
           selected={[value.victory]}
           onSelect={(id) =>
-            pick('victory', id, () => {
+            pick(() => {
               setPreviewEmote(id);
               set({ victory: id });
             })
@@ -771,7 +716,7 @@ export function CustomizeEditor(props: CustomizeEditorProps): JSX.Element {
           <button type="button" className="mmce-btn" onClick={() => {
               // Randomise only picks from what this player owns.
               const rnd = randomCosmetics(Math.floor(Math.random() * 1e9));
-              onChange(sanitizeCosmetics(ownedSet ? restrictToOwned(rnd, ownedSet, value) : rnd));
+              onChange(sanitizeCosmetics(rnd));
             }}>
             <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
               <rect x="3.5" y="3.5" width="17" height="17" rx="4" />
