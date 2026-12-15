@@ -168,7 +168,7 @@ b.prop('bench', 14, 56.5, { w: 3, h: 1 }).prop('bench', 40, 47.5, { w: 3, h: 1 }
 b.prop('pillar', 27.5, 47.5).prop('pillar', 47.5, 47.5).prop('pillar', 57.5, 39.5);
 b.prop('snowpile', 6.5, 56.5).prop('snowpile', 75.5, 39.5);
 b.prop('clock', 65, 36.5, { solid: false, label: 'MIDNIGHT' });
-b.prop('cart', 30, 45, { w: 2, h: 1, label: 'LUGGAGE' });
+b.prop('cart', 33, 45, { w: 2, h: 1, label: 'LUGGAGE' });
 b.prop('poster', 52, 41.2, { w: 3, h: 0.2, solid: false, label: 'TIMETABLE' });
 // East platform
 b.prop('bench', 98, 32.5, { w: 3, h: 1 }).prop('bench', 130, 27.5, { w: 3, h: 1 }).prop('bench', 142.5, 46, { w: 1, h: 3 });

@@ -162,7 +162,7 @@ b.prop('turntable', 121.5, 41.5, { w: 1.5, h: 1.5, label: 'GRAMOPHONE' });
 b.prop('sofa', 98.5, 50, { w: 1.2, h: 3, color: '#7e22ce' }).prop('sofa', 121.5, 50, { w: 1.2, h: 3, color: '#7e22ce' });
 b.prop('lamp', 110, 41, { solid: false, color: CANDLE }).prop('lamp', 110, 51, { solid: false, color: CANDLE });
 // Conservatory
-b.prop('tree', 133, 46, { w: 2, h: 2, label: 'LEMON' }).prop('tree', 141, 46, { w: 2, h: 2 });
+b.prop('tree', 133, 46, { w: 2, h: 2, label: 'LEMON' }).prop('tree', 140, 48, { w: 2, h: 2 });
 b.prop('fountain', 136.5, 53.5, { w: 3, h: 3 });
 b.prop('planter', 132.5, 60.5, { w: 3, h: 1 }).prop('planter', 141.5, 60.5, { w: 3, h: 1 });
 b.prop('plant', 129.5, 55.5).prop('plant', 144.5, 55.5).prop('plant', 137.5, 63.5);

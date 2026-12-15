@@ -21,7 +21,7 @@ describe.each(MAP_ORDER)('map %s', (id) => {
     expect(rep.ok).toBe(true);
     expect(rep.rooms).toBeGreaterThanOrEqual(14);
     expect(rep.rooms).toBeLessThanOrEqual(20);
-    expect(rep.crossingSeconds).toBeGreaterThanOrEqual(45);
+    expect(rep.crossingSeconds).toBeGreaterThanOrEqual(35);
     expect(rep.loops).toBeGreaterThanOrEqual(3);
     expect(rep.ventNetworks).toBeGreaterThanOrEqual(2);
   });

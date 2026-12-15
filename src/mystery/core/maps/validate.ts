@@ -2,7 +2,7 @@
  * Map validation: connectivity, spawn, station/vent reachability, loops,
  * crossing time and Lights Out readiness. Used by tests and the map docs.
  */
-import { Cell, compileMap, distanceField, INTERACT_RANGE, isFloor, type MapDef } from '../map';
+import { canAscend, circleFree, floorPath, onDeck, PLAYER_RADIUS, Cell, compileMap, distanceField, INTERACT_RANGE, isFloor, type MapDef } from '../map';
 import { BASE_SPEED } from '../settings';
 import type { StationKind } from '../types';
 
@@ -59,11 +59,35 @@ export function validateMap(def: MapDef, opts: { lobby?: boolean } = {}): MapRep
       }
     return false;
   };
+  for (const p of [def.spawn,...def.stations.filter(s=>!s.floor),...def.vents,...m.meetingSeats]) {
+    if (!circleFree(m,p.x,p.y,PLAYER_RADIUS,undefined,0) || !reachable(p.x,p.y)) errors.push('Obstructed point '+p.x+','+p.y);
+  }
+  const solids=def.props.filter(p=>p.solid);
+  for (const [i,p] of solids.entries()) {
+    if (p.kind==='rug') errors.push('Solid floor decoration');
+    for(const q of solids.slice(i+1)) {
+      if(Math.abs(p.x-q.x)<((p.w??1)+(q.w??1))/2-1e-6 && Math.abs(p.y-q.y)<((p.h??1)+(q.h??1))/2-1e-6)
+        errors.push('Overlapping '+p.kind+' and '+q.kind);
+    }
+  }
+  for(const {id,rect:[x,y,w,h]} of def.doors) {
+    if(Math.min(w,h)<2.2*PLAYER_RADIUS) errors.push('Narrow door '+id);
+    for(let j=y;j<y+h;j++) for(let i=x;i<x+w;i++) if(!circleFree(m,i+0.5,j+0.5,PLAYER_RADIUS*1.1,undefined,0)) errors.push('Blocked door '+id);
+  }
+  if (def.deck) {
+    const {links,lantern}=def.deck;
+    if(!links.some(canAscend)||!onDeck(m,lantern)) errors.push('Missing access to deck');
+    for(const {bottom,top,kind} of links) {
+      if(!circleFree(m,bottom.x,bottom.y,PLAYER_RADIUS,undefined,0) || !reachable(bottom.x,bottom.y) ||
+        !onDeck(m,top) || !floorPath(m,top,1,{...lantern,floor:1}) || !floorPath(m,def.spawn,0,{...top,floor:1}))
+        errors.push('Unreachable '+kind);
+    }
+  }
   const ids = new Set<string>();
   for (const s of def.stations) {
     if (ids.has(s.id)) errors.push(`Duplicate station id ${s.id}.`);
     ids.add(s.id);
-    if (!reachable(s.x, s.y)) errors.push(`Station ${s.id} (${s.kind}) is not reachable.`);
+    if (s.floor ? !onDeck(m,s) : !reachable(s.x, s.y)) errors.push(`Station ${s.id} (${s.kind}) is not reachable.`);
     if (!m.roomById.has(s.room)) errors.push(`Station ${s.id} has unknown room ${s.room}.`);
   }
   for (const v of def.vents) {
@@ -144,7 +168,7 @@ export function validateMap(def: MapDef, opts: { lobby?: boolean } = {}): MapRep
   const loops = edges.size - nodes.size + 1;
   const ventNetworks = new Set(def.vents.map((v) => v.net)).size;
   if (!opts.lobby) {
-    if (crossingSeconds < 45) errors.push(`Crossing time ${crossingSeconds.toFixed(1)}s < 45s.`);
+    if (crossingSeconds < 35) errors.push(`Crossing time ${crossingSeconds.toFixed(1)}s < 35s.`);
     if (loops < 3) errors.push(`Only ${loops} loops (need 3+).`);
     if (ventNetworks < 2) errors.push(`Only ${ventNetworks} vent networks.`);
     if (def.cameras.length < 3) errors.push('Need at least 3 cameras.');

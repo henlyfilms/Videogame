@@ -9,7 +9,21 @@ export type Rect = [number, number, number, number]; // x, y, w, h (tiles)
 
 export type FloorStyle = 'tile' | 'wood' | 'carpet' | 'metal' | 'grass' | 'snow' | 'stone' | 'checker' | 'rug';
 
+export const DECK_Z = 3.2;
+export interface Connector {
+  kind: 'ladder' | 'stairs' | 'spiral' | 'chute' | 'hatch';
+  bottom: Vec2;
+  top: Vec2;
+}
+export interface Deck {
+  name: string;
+  floor: 1;
+  slabs: Rect[];
+  links: Connector[];
+  lantern: Vec2;
+}
 export interface RoomDef {
+  ceilingHeight?: number;
   id: string;
   name: string;
   rect: Rect;
@@ -92,6 +106,7 @@ export interface PropDef {
 }
 
 export interface StationDef {
+  floor?: 0 | 1;
   id: string;
   kind: StationKind;
   x: number;
@@ -151,6 +166,7 @@ export interface MapTheme {
 }
 
 export interface MapDef {
+  deck?: Deck;
   id: MapId | 'lobby';
   name: string;
   tagline: string;
@@ -317,7 +333,7 @@ export function compileMap(def: MapDef): CompiledMap {
         const i = y * w + x;
         const list=solids.get(i)??[];
         list.push(p);solids.set(i,list);
-        if (cells[i] === Cell.Floor) cells[i] = Cell.Blocked;
+        if (cells[i] === Cell.Floor && touches(p,x+0.5,y+0.5,PLAYER_RADIUS+0.04)) cells[i] = Cell.Blocked;
         if (OPAQUE_PROPS.has(p.kind)) opaque[i] = 1;
       }
   }
@@ -396,23 +412,34 @@ export function touches(p:PropDef,x:number,y:number,r:number) {
   if(p.kind==='roundTable'||p.kind==='barrel')return (dx/(w+r))**2+(dy/(h+r))**2<1;
   return Math.max(0,dx-w)**2+Math.max(0,dy-h)**2<r*r;
 }
+export function onDeck(m:CompiledMap, p:Vec2) {
+  return !!m.def.deck?.slabs.some(([x,y,w,h])=>p.x>=x && p.x<x+w && p.y>=y && p.y<y+h);
+}
+export function canAscend(link:Connector) {
+  return link.kind!=='chute' && link.kind!=='hatch';
+}
+export function connectorNear(m:CompiledMap,pos:Vec2,floor:0|1) {
+  return m.def.deck?.links.find(link=>(floor===1||canAscend(link)) && dist(pos,floor?link.top:link.bottom)<=INTERACT_RANGE);
+}
 export function supportHeight(m:CompiledMap,pos:Vec2,z:number) {
+  if(z>=DECK_Z-0.001 && onDeck(m,pos)) return DECK_Z;
   let height=0;
   for(let y=Math.floor(pos.y-PLAYER_RADIUS);y<=Math.floor(pos.y+PLAYER_RADIUS);y++)
     for(let x=Math.floor(pos.x-PLAYER_RADIUS);x<=Math.floor(pos.x+PLAYER_RADIUS);x++)
       for(const p of m.solids.get(y*m.w+x)??[]) if(p.topZ && p.topZ<=z+0.001 && touches(p,pos.x,pos.y,PLAYER_RADIUS)) height=Math.max(height,p.topZ);
   return height;
 }
-function circleFree(m: CompiledMap, x: number, y: number, r: number, closed?: ReadonlySet<string>, z?:number): boolean {
+export function circleFree(m: CompiledMap, x: number, y: number, r: number, closed?: ReadonlySet<string>, z?:number): boolean {
+  if (z!==undefined && Number.isFinite(z) && z>=DECK_Z && z<DECK_Z+0.68 && m.def.deck && !onDeck(m,{x,y})) return false;
   const x0 = Math.floor(x - r);
   const x1 = Math.floor(x + r);
   const y0 = Math.floor(y - r);
   const y1 = Math.floor(y + r);
   for (let ty = y0; ty <= y1; ty++)
     for (let tx = x0; tx <= x1; tx++) {
-      if (isFloor(m, tx, ty, closed)) continue;
+      if (isFloor(m, tx, ty, closed) && (z===undefined || !m.solids.has(ty*m.w+tx))) continue;
       const i=ty*m.w+tx;
-      if(z!==undefined && tx>=0 && ty>=0 && tx<m.w && ty<m.h && m.cells[i]===Cell.Blocked && !closed?.has(m.doorAt.get(i)??'')){
+      if(z!==undefined && tx>=0 && ty>=0 && tx<m.w && ty<m.h && m.cells[i]!==Cell.Void && !closed?.has(m.doorAt.get(i)??'')){
         if(m.solids.get(i)?.some(p=>z<(p.topZ??Infinity)-0.001&&touches(p,x,y,r)))return false;
         continue;
       }
@@ -669,4 +696,42 @@ export function distanceField(m: CompiledMap, from: Vec2): Int32Array {
 
 export function dist(a: Vec2, b: Vec2): number {
   return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
+/** A straight segment crosses the upper slab at most once. */
+export function clearDeck(m:CompiledMap,a:Vec2,az:number,b:Vec2,bz:number) {
+  if (!m.def.deck || az===bz) return true;
+  const t=(DECK_Z-az-0.92)/(bz-az);
+  return t<=0 || t>=1 || !onDeck(m,{x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t});
+}
+
+export type Waypoint=Vec2 & {traverse?:boolean};
+const upperMaps=new WeakMap<CompiledMap,CompiledMap>();
+function upperMap(m:CompiledMap) {
+  let up=upperMaps.get(m);
+  if (!up) {
+    const cells=m.cells.map((cell,i)=>cell!==Cell.Void && onDeck(m,{x:i%m.w+0.5,y:Math.floor(i/m.w)+0.5})?Cell.Floor:Cell.Void);
+    up={...m,cells,solids:new Map(),doorAt:new Map()};
+    upperMaps.set(m,up);
+  }
+  return up;
+}
+
+/** A* within each level, shortest legal connector route across levels. */
+export function floorPath(m:CompiledMap, a:Vec2, floor:0|1, b:Vec2 & {floor?:0|1}, closed?:ReadonlySet<string>):Waypoint[]|null {
+  const dest=b.floor??0;
+  const startMap=floor?upperMap(m):m;
+  if (floor===dest) return findPath(startMap,a,b,closed);
+  let best:Waypoint[]|null=null;
+  for(const l of m.def.deck?.links??[]) {
+    if (!floor && !canAscend(l)) continue;
+    const entry=floor?l.top:l.bottom;
+    const exit=floor?l.bottom:l.top;
+    const first=findPath(startMap,a,entry,closed);
+    if (!first) continue;
+    const second=findPath(dest?upperMap(m):m,exit,b,closed);
+    if (second && (!best || first.length+1+second.length<best.length))
+      best=[...first,{...entry,traverse:true},...second];
+  }
+  return best;
 }

@@ -2,6 +2,7 @@
  * Small helpers that keep map data files readable. The output is a plain
  * MapDef (JSON-compatible) — no behaviour lives here.
  */
+import { compileMap, nearestFree, SOLID_BY_DEFAULT } from '../map';
 import type { CameraDef, DoorDef, FloorStyle, HallDef, LampDef, MapDef, PropDef, PropKind, Rect, RoomDef, SensorDef, StationDef, VentDef } from '../map';
 import type { StationKind } from '../types';
 
@@ -114,7 +115,7 @@ export class MapBuilder {
   }
 
   build(base: Omit<MapDef, 'rooms' | 'halls' | 'props' | 'stations' | 'vents' | 'doors' | 'cameras' | 'sensors' | 'lamps'>): MapDef {
-    return {
+    return furnish({
       ...base,
       rooms: this.rooms,
       halls: this.halls,
@@ -125,6 +126,51 @@ export class MapBuilder {
       cameras: this.cameras,
       sensors: this.sensors,
       lamps: this.lamps,
-    };
+    });
   }
+}
+
+// Author in the original drawing coordinates. Quantize shared edges together
+// so adjacent rooms and their door stubs stay connected after compression.
+function furnish(def: MapDef): MapDef {
+  const scale = def.id === 'lobby' ? 1 : 0.84;
+  const edge = (x:number) => Math.round(x * scale);
+  const rect = ([x,y,w,h]:Rect):Rect => [edge(x),edge(y),Math.max(1,edge(x+w)-edge(x)),Math.max(1,edge(y+h)-edge(y))];
+  def.w=edge(def.w);
+  def.h=edge(def.h);
+  for (const r of [...def.halls,...def.doors,...def.sensors]) r.rect=rect(r.rect);
+  for (const r of def.rooms) {
+    r.rect=rect(r.rect);
+    if (r.extra) r.extra=r.extra.map(rect);
+    r.ceilingHeight=r.id===def.meetingRoom ? 7.6 : Math.min(5.2,2.65+Math.min(...r.rect.slice(2))*0.12);
+  }
+  const d=def.deck;
+  if (d) {
+    d.slabs=d.slabs.map(rect);
+    def.stations.push({id:'gallery-light',kind:'lightLantern',room:def.meetingRoom,floor:1,...d.lantern});
+  }
+  const entries=d?.links.map(l=>l.bottom)??[];
+  for(const p of [def.spawn,...def.props,...def.vents,...def.lamps,...def.stations,...def.cameras,...entries,...d?.links.map(l=>l.top)??[],...d?[d.lantern]:[]]) {
+    p.x*=scale;
+    p.y*=scale;
+  }
+  const occupied:PropDef[]=[];
+  def.props=def.props.filter(p=>{
+    const w=p.w=(p.w??1)*scale;
+    const h=p.h=(p.h??1)*scale;
+    p.solid=p.kind!=='rug' && (p.solid??SOLID_BY_DEFAULT.has(p.kind));
+    if (!p.solid) return true;
+    if (occupied.some(q=>Math.abs(p.x-q.x)<(w+q.w!)/2-1e-6 && Math.abs(p.y-q.y)<(h+q.h!)/2-1e-6)) return false;
+    if (def.doors.some(({rect:[x,y,a,b]})=>Math.abs(p.x-x-a/2)<(w+a)/2 && Math.abs(p.y-y-b/2)<(h+b)/2)) return false;
+    if ([def.spawn,...entries].some(q=>Math.abs(p.x-q.x)<w/2+0.65 && Math.abs(p.y-q.y)<h/2+0.65)) return false;
+    occupied.push(p);
+    return true;
+  });
+  const m=compileMap(def);
+  for (const p of [def.spawn,...entries,...def.vents,...def.stations.filter(s=>!s.floor)]) {
+    const q=nearestFree(m,p);
+    p.x=q.x;
+    p.y=q.y;
+  }
+  return def;
 }

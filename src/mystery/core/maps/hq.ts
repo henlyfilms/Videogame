@@ -273,6 +273,15 @@ b.cam(64, 59, 'South Hall').cam(15, 57, 'Service Run').cam(116, 54, 'Roof Stairs
 
 export const HQ_MAP = b.build({
   id: 'hq',
+  deck: {
+    name: 'Command Catwalk', floor: 1,
+    slabs: [[51, 36, 22, 3], [51, 39, 3, 10], [70, 39, 3, 10], [51, 49, 22, 3]],
+    lantern: { x: 62, y: 50.5 },
+    links: [
+      { kind: 'ladder', bottom: { x: 58, y: 39.6 }, top: { x: 58, y: 38 } },
+      { kind: 'ladder', bottom: { x: 69, y: 47 }, top: { x: 71, y: 47 } },
+    ],
+  },
   name: 'Marion HQ After Hours',
   tagline: 'The office never really sleeps.',
   w: 136,
