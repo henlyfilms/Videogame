@@ -1,4 +1,4 @@
-import { kiwi } from './fruit';
+import { banana, kiwi, pineapple } from './fruit';
 /**
  * Marion Mystery — Canvas 2D berry renderer.
  *
@@ -10,7 +10,7 @@ import { kiwi } from './fruit';
  */
 import type { Cosmetics } from '../core/types';
 import { EMOTE_BY_ID, HAIR_BY_ID, HAT_BY_ID, NAMEPLATE_BY_ID, NAMEPLATES, PATTERN_BY_ID, paletteColor } from './catalog';
-import { hash32, luma, mix, rgba } from './shape';
+import { hash32, luma, mix, rgba, bananaBend } from './shape';
 import { paintBack, paintBackStraps } from './paint/back';
 import { paintFace, type Expr, type FaceState } from './paint/face';
 import { paintHair } from './paint/hair';
@@ -426,6 +426,27 @@ function paintPattern(ctx: Ctx, c: Cosmetics, g: Geo, t: Tones): void {
 function paintTop(ctx: Ctx, g: Geo, t: Tones): void {
   const top = g.top;
   const def = g.def;
+  if (def.id === 'banana') {
+    const x = bananaBend(1) * g.w / 2;
+    rr(ctx, x - 1.7, top - 4, 3.4, 5, 1);
+    fs(ctx, '#795333', 1);
+    return;
+  }
+  if (def.id === 'pineapple') {
+    for (const tilt of [-0.9, 0.9, -0.46, 0.46, 0]) {
+      ctx.save();
+      ctx.translate(0, top + 3);
+      ctx.rotate(tilt);
+      ctx.beginPath();
+      ctx.moveTo(-3, 0);
+      ctx.quadraticCurveTo(-3, -6, 1, -13);
+      ctx.quadraticCurveTo(4, -4, 2, 0);
+      ctx.closePath();
+      fs(ctx, tilt > 0 ? '#3d995c' : '#66b968', 0.8);
+      ctx.restore();
+    }
+    return;
+  }
   switch (def.top) {
     case 'leafy': {
       const leaves: [number, number][] = [[-2.5, 0.55], [-2.05, 0.75], [-1.55, 0.9], [-1.05, 0.85], [-0.6, 0.7]];
@@ -590,7 +611,7 @@ function paintBodyLayer(ctx: Ctx, c: Cosmetics, g: Geo): void {
   traceBody(ctx, g);
   ctx.clip();
   paintSurface(ctx, g, t);
-  if (c.berry === 'kiwi') kiwi(ctx,-g.w/2,g.top,g.w,g.h,false);
+  if (c.berry === 'kiwi' || c.berry === 'banana' || c.berry === 'pineapple') ({ banana, kiwi, pineapple })[c.berry](ctx,-g.w/2,g.top,g.w,g.h,false);
   paintPattern(ctx, c, g, t);
   // Core shadow low on the back side.
   const sh = ctx.createRadialGradient(-g.w * 0.3, g.bottom + 2, 1, -g.w * 0.3, g.bottom + 2, g.h * 0.75);

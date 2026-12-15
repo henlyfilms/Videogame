@@ -1,7 +1,7 @@
 /** Small Canvas 2D helpers shared by the berry painters. */
 import type { Cosmetics } from '../../core/types';
 import { BERRY_BY_ID, paletteColor, type BerryDef, type PaletteColor } from '../catalog';
-import { berryProfile, faceLine, mix } from '../shape';
+import { bananaBend, berryProfile, faceLine, mix } from '../shape';
 
 export type Ctx = CanvasRenderingContext2D;
 
@@ -214,7 +214,7 @@ export function bodyOutline(g: Geo): Float32Array {
     if (g.def.id === 'cherry' && t > 0.8) {
       y += 3.2 * Math.max(0, 1 - Math.abs(x) / (g.w * 0.28)) * ((t - 0.8) / 0.2);
     }
-    pts[i * 2] = x;
+    pts[i * 2] = x + (g.def.id === 'banana' ? bananaBend(t) * g.w / 2 : 0);
     pts[i * 2 + 1] = y;
   }
   outlineCache.set(key, pts);

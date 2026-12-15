@@ -1,4 +1,4 @@
-import { kiwi } from './fruit';
+import { banana, kiwi, pineapple } from './fruit';
 /**
  * Marion Mystery — Three.js berry rig.
  *
@@ -17,7 +17,7 @@ import * as THREE from 'three';
 import type { Cosmetics } from '../core/types';
 import { BERRY_BY_ID, HAT_BY_ID, paletteColor, sanitizeCosmetics, type PaletteColor } from './catalog';
 import { paintFace, type Expr, type FaceState } from './paint/face';
-import { hash32, mix } from './shape';
+import { hash32, mix, bananaBend } from './shape';
 import {
   bodyDims,
   buildBack,
@@ -293,7 +293,7 @@ function paintBodyTexture(cx: CanvasRenderingContext2D, c: Cosmetics, d: BodyDim
       cx.restore();
       break;
   }
-  if (c.berry === 'kiwi') kiwi(cx,0,0,W,Ht,true);
+  if (c.berry === 'kiwi' || c.berry === 'banana' || c.berry === 'pineapple') ({ banana, kiwi, pineapple })[c.berry](cx,0,0,W,Ht,true);
   // Pattern.
   const light = luma(pal.hex) > 0.8 ? pal.dark : mix(pal.light, '#ffffff', 0.3);
   switch (c.pattern) {
@@ -441,12 +441,23 @@ function hasInstancedDetail(berry: Cosmetics['berry']): boolean {
   return s === 'drupelets' || s === 'glossy-drupelets' || s === 'cluster';
 }
 
+function bendFruit(geometry: THREE.LatheGeometry, d: BodyDims): THREE.LatheGeometry {
+  if (d.berry === 'banana') {
+    const pos = geometry.getAttribute('position');
+    for (let i = 0; i < pos.count; i++) {
+      pos.setX(i, pos.getX(i) + d.R * bananaBend((pos.getY(i) - d.y0) / d.H));
+    }
+    geometry.computeVertexNormals();
+  }
+  return geometry;
+}
+
 function bodyGeo(d: BodyDims, q: Quality, shrink: number): Geo {
   return cachedGeo(`bodygeo|${d.berry}|${q}|${shrink}`, () => {
     const n = q === 'low' ? 14 : 22;
     const segs = q === 'low' ? 18 : q === 'medium' ? 30 : 40;
     const pts = profilePoints(d, 0, 1, n, shrink);
-    return new THREE.LatheGeometry(pts, segs, Math.PI, Math.PI * 2);
+    return bendFruit(new THREE.LatheGeometry(pts, segs, Math.PI, Math.PI * 2), d);
   })!;
 }
 
@@ -458,7 +469,7 @@ function facePatchGeo(d: BodyDims, q: Quality): Geo {
       const t = d.tf + FACE_T0 + ((FACE_T1 - FACE_T0) * i) / n;
       pts.push(new THREE.Vector2(d.rAt(t) + 0.004, d.yAt(t)));
     }
-    return new THREE.LatheGeometry(pts, q === 'low' ? 12 : 22, -FACE_PHI, FACE_PHI * 2);
+    return bendFruit(new THREE.LatheGeometry(pts, q === 'low' ? 12 : 22, -FACE_PHI, FACE_PHI * 2), d);
   })!;
 }
 

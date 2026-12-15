@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { BerryType } from '../core/types';
 import { BERRY_BY_ID, OUTFIT_BY_ID } from './catalog';
-import { berryProfile, faceLine, mix } from './shape';
+import { berryProfile, faceLine, mix, bananaBend } from './shape';
 
 export type V3 = readonly [number, number, number];
 export type Geo = THREE.BufferGeometry;
@@ -828,6 +828,16 @@ export function buildTop(d: BodyDims, leafCol = '#3fae4b'): Geo[] {
   const def = BERRY_BY_ID[d.berry];
   const out: Geo[] = [];
   const y = d.top + d.bump * 0.8;
+  if (d.berry === 'banana') {
+    return [P.cyl(0.022, 0.034, 0.067, '#795333', [d.R * bananaBend(1), y + 0.018, 0])];
+  }
+  if (d.berry === 'pineapple') {
+    for (let i = 0; i < 7; i++) {
+      const a = i * Math.PI * 2 / 7;
+      out.push(P.cone(0.055, 0.21, i % 2 ? '#3d995c' : '#66b968', [Math.sin(a) * 0.05, y + 0.07, Math.cos(a) * 0.05], [Math.cos(a) * 0.52, 0, -Math.sin(a) * 0.52], 1, 4));
+    }
+    return out;
+  }
   switch (def.top) {
     case 'leafy':
       for (let i = 0; i < 6; i++) {
