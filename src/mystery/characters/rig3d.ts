@@ -1168,7 +1168,7 @@ export function createBerry(cIn: Cosmetics, opts?: { quality?: Quality }): Berry
           p.expr = 'smug';
           break;
         case 'gun-spin':
-          p.prop = 'gun';
+          p.prop = s.hold??'gun';
           p.armR = { x: -1.0, z: 0.4 };
           p.propSpin = ease(k) * Math.PI * 4;
           p.expr = 'smug';

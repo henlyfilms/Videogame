@@ -1,5 +1,5 @@
 # Marion v2 · feat/marion-hq-mystery-v2
-Latest implementation SHA 3ecbce9 (before this checkpoint)
+Latest implementation SHA e65eaf6 (before this checkpoint)
 - [x] 1 Dual builds, server and audio
 - [x] 2 Live Christmas HQ and arcade
 - [x] 3 Movement, equipment, meetings and fruit

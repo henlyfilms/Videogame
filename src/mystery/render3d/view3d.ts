@@ -125,7 +125,11 @@ export class ThreeDView implements ViewRenderer {
   private hands=new Hands();
   private beams=new Map<string,ReturnType<typeof beam>>();
   private actions=new Map<string,number>();
-  private fallen=new Map<string,number>();
+  private fallen=new Map<string,{at:number;height:number;push:number}>();
+  private arc=new THREE.Line(new THREE.BufferGeometry().setFromPoints(Array.from({length:14},()=>new THREE.Vector3())),new THREE.LineBasicMaterial({color:0x9dffff,transparent:true}));
+  private arcTime=0;
+  private muzzle=new THREE.PointLight('#ffcf79',0,3.5);
+  private flashAt=-1000;
   private beacon=new THREE.PointLight('#ff4020',0,10);
   private clock?:THREE.Sprite;
   private clockKey='';
@@ -218,7 +222,8 @@ export class ThreeDView implements ViewRenderer {
     this.flash.castShadow=this.quality==='high';
     this.flash.shadow.mapSize.set(512,512);
     this.flash.shadow.bias=-0.00035;
-    this.scene.add(this.beacon);
+    this.scene.add(this.beacon,this.arc,this.muzzle);
+    this.arc.visible=false;this.arc.frustumCulled=false;
     this.flash.target = this.flashTarget;
     this.scene.add(this.hemi, this.sun, this.sun.target, this.flash, this.flashTarget, this.selfLight, this.extras);
     for (let i = 0; i < (this.quality === 'low' ? 2 : 4); i++) {
@@ -314,9 +319,10 @@ export class ThreeDView implements ViewRenderer {
     if (!p) return;
     if(ev.actor && (ev.type==='shot'||ev.type==='kill')){
       this.actions.set(ev.actor,performance.now());
-      this.actors.get(ev.actor)?.rig.play(ev.type==='shot'?'gun-spin':'kill-lunge');
+      const item=ev.data?.weapon;
+      if(ev.type==='shot'||item==='knife'||item==='tag') this.actors.get(ev.actor)?.rig.play(item==='throw'?'knife-twirl':ev.type==='shot'&&item!=='bat'?'gun-spin':'kill-lunge');
     }
-    if(ev.type==='kill'&&ev.target&&!reducedMotion)this.fallen.set(ev.target,performance.now());
+    if(ev.type==='kill'&&ev.target&&!reducedMotion)this.fallen.set(ev.target,{at:performance.now(),height:this.actors.get(ev.target)?.rig.group.position.y??0,push:ev.data?.weapon==='bat'?1.9:0.55});
     const at = new THREE.Vector3(p.x, 0.6+(ev.target?this.actors.get(ev.target)?.rig.group.position.y??0:0), p.y);
     const burst = (n: number, color: string, speed: number, size: number, life: number, up = 3, grow = 0) => {
       for (let i = 0; i < n; i++) {
@@ -339,10 +345,29 @@ export class ThreeDView implements ViewRenderer {
         if (!reducedMotion) this.shake = 0.4;
         break;
       }
-      case 'shot':
+      case 'shot': {
+        const origin=ev.actor?this.actors.get(ev.actor)?.rig.group.position:undefined;
+        const target=ev.target?this.actors.get(ev.target)?.rig.group.position:undefined;
+        if(ev.data?.weapon==='bat'||ev.data?.weapon==='throw')break;
+        if(origin) at.copy(origin).add(new THREE.Vector3(0,0.86,0));
+        this.muzzle.position.copy(at);
+        this.muzzle.color.set(ev.data?.weapon==='revolver'?'#ffcd78':'#66eaff');
+        this.flashAt=performance.now();
+        if(ev.data?.weapon==='taser'&&target){
+          const points=this.arc.geometry.getAttribute('position');
+          const end=target.clone().add(new THREE.Vector3(0,0.63,0));
+          for(let i=0;i<points.count;i++){
+            const v=at.clone().lerp(end,i/(points.count-1));
+            const jitter=reducedMotion?0:Math.sin(i*23.15)*0.12;
+            points.setXYZ(i,v.x+jitter,v.y+jitter*0.6,v.z-jitter);
+          }
+          points.needsUpdate=true;
+          this.arcTime=this.flashAt+350;
+        }
         burst(10, '#fde047', 5, 0.18, 0.3, 1);
         burst(5, '#e5e7eb', 1, 0.6, 0.8, 1, 1.5);
         break;
+      }
       case 'misfire':
         burst(10, '#94a3b8', 1.2, 0.7, 1, 1, 1.5);
         break;
@@ -470,6 +495,7 @@ export class ThreeDView implements ViewRenderer {
       const a = this.actor(p);
       a.seen = now;
       const g = a.rig.group;
+      g.rotation.z=0;
       g.visible = !(p.local && this.mode === 'fp');
       g.position.set(p.pos.x, p.ghost ? 0.25 + Math.sin(now / 400) * 0.08 : p.z??0, p.pos.y);
       const squash=f.reducedMotion?0:Math.sin((p.landed??0)*Math.PI/0.17)*0.13;
@@ -501,7 +527,7 @@ export class ThreeDView implements ViewRenderer {
       if (kill !== a.killOn) this.setKillOrder(a, kill);
       setHullMats(a.hulls, kill ? this.killMats : this.inkMats);
       if (a.pet) {
-        const want = new THREE.Vector3(p.pos.x - Math.cos(p.facing) * 0.9, 0, p.pos.y - Math.sin(p.facing) * 0.9);
+        const want = new THREE.Vector3(p.pos.x - Math.cos(p.facing) * 0.9, p.z??0, p.pos.y - Math.sin(p.facing) * 0.9);
         a.petPos.lerp(want, Math.min(1, dt * 3));
         a.pet.group.position.copy(a.petPos);
         a.pet.group.visible = !p.ghost && g.visible;
@@ -510,11 +536,12 @@ export class ThreeDView implements ViewRenderer {
     }
     for (const [id, a] of this.actors) {
       if (a.seen === now) continue;
-      const age=(now-(this.fallen.get(id)??-9999))/600;
+      const fall=this.fallen.get(id);
+      const age=(now-(fall?.at??-9999))/600;
       if(age<1){
         a.rig.group.visible=true;a.rig.group.rotation.z=1.52*age;
-        a.rig.group.position.y=0.23*Math.sin(Math.PI*age);
-        a.rig.group.translateX(-dt*0.55);a.label.visible=false;continue;
+        a.rig.group.position.y=(fall?.height??0)+0.23*Math.sin(Math.PI*age);
+        a.rig.group.translateX(-dt*(fall?.push??0));a.label.visible=false;continue;
       }
       a.rig.group.rotation.z=0;
       a.rig.group.visible = false;
@@ -539,7 +566,7 @@ export class ThreeDView implements ViewRenderer {
         this.bodies.set(b.id, g);
       }
       const victim=f.bodies.find(body=>body.id===b.id);
-      const age=(now-(this.fallen.get(victim?.playerId??'')??-9999))/600;
+      const age=(now-(this.fallen.get(victim?.playerId??'')?.at??-9999))/600;
       g.visible=age>=0.65; g.scale.setScalar(Math.min(1,Math.max(0,(age-0.65)*3)));
       g.position.set(b.pos.x,b.z??0,b.pos.y);
     }
@@ -577,6 +604,7 @@ export class ThreeDView implements ViewRenderer {
     for (const [id, k] of this.knives)
       if (!liveKnives.has(id)) {
         this.scene.remove(k);
+        k.traverse(o=>{if(o instanceof THREE.Mesh){o.geometry.dispose();o.material.dispose();}});
         this.knives.delete(id);
       }
     const liveBat = new Set(f.batteries.map((b) => b.id));
@@ -798,6 +826,9 @@ export class ThreeDView implements ViewRenderer {
       if(!this.wires){this.wires=new DebugLines();this.scene.add(this.wires.mesh);}
       this.wires.update(f);
     }else if(this.wires){this.wires.dispose();this.wires=undefined;}
+    this.muzzle.intensity=rm?0:Math.max(0,1-(now-this.flashAt)/155)*6;
+    this.arc.visible=now<this.arcTime;
+    this.arc.material.opacity=Math.max(0,(this.arcTime-now)/350);
     this.renderer.render(this.scene, this.camera);
     if(this.mode==='fp'&&localPlayer){
       const action=Math.max(0,1-(now-(this.actions.get(localPlayer.id)??-9999))/420);
@@ -1173,6 +1204,7 @@ export class ThreeDView implements ViewRenderer {
     this.arrowMat.dispose();
     for (const m of [this.inkHull, this.killHull, this.inkMats.thin, this.killMats.thin, this.arrowInk]) m.dispose();
     this.wires?.dispose();
+    this.arc.geometry.dispose();this.arc.material.dispose();
     this.hands.dispose();
     if(this.clock)disposeSprite(this.clock);
     for(const b of this.beams.values()){b.geometry.dispose();b.material.dispose();}
