@@ -428,7 +428,9 @@ function usePreview3D(canvas: React.RefObject<HTMLCanvasElement>, value: Cosmeti
     let cleanup: (() => void) | null = null;
     (async () => {
       try {
-        const [THREE, rigMod] = await Promise.all([import('three'), import('../characters/rig3d')]);
+        const [THREE, rigMod, { attachInkHulls }, { hullMaterial }, { WORLD }] = await Promise.all([
+          import('three'), import('../characters/rig3d'), import('../characters/outline3d'), import('../render3d/worldkit'), import('../render2d/paint'),
+        ]);
         if (cancelled) return;
         const cv = canvas.current;
         if (!cv) return;
@@ -449,6 +451,8 @@ function usePreview3D(canvas: React.RefObject<HTMLCanvasElement>, value: Cosmeti
         scene.add(turn);
         const rig = rigMod.createBerry(valueRef.current, { quality: 'high' });
         turn.add(rig.group);
+        const ink = { main: hullMaterial(WORLD.ink, 0.018, false, 0.004), thin: hullMaterial(WORLD.ink, 0.012, false, 0.004) };
+        attachInkHulls(rig.group, ink, []);
         const disc = new THREE.Mesh(new THREE.CircleGeometry(0.6, 48), new THREE.MeshBasicMaterial({ color: 0x6ea1ff, transparent: true, opacity: 0.16 }));
         disc.rotation.x = -Math.PI / 2;
         disc.position.y = 0.001;
@@ -463,11 +467,19 @@ function usePreview3D(canvas: React.RefObject<HTMLCanvasElement>, value: Cosmeti
           if (pet) {
             pet.group.position.set(0.55, 0, 0.25);
             pet.group.rotation.y = -0.5;
+            attachInkHulls(pet.group, ink, [], 'thin');
             turn.add(pet.group);
           }
         };
         setPet(valueRef.current.pet);
-        rigRef.current = { setCosmetics: (c) => rig.setCosmetics(c), setPet };
+        rigRef.current = {
+          setCosmetics: c => {
+            rig.setCosmetics(c);
+            attachInkHulls(rig.group, ink, []);
+            turn.rotation.y = 0;
+          },
+          setPet,
+        };
         let last = performance.now();
         let raf = 0;
         const frame = (now: number): void => {
@@ -490,6 +502,7 @@ function usePreview3D(canvas: React.RefObject<HTMLCanvasElement>, value: Cosmeti
         raf = requestAnimationFrame(frame);
         cleanup = () => {
           cancelAnimationFrame(raf);
+          ink.main.dispose(); ink.thin.dispose();
           rig.dispose();
           disc.geometry.dispose();
           (disc.material as InstanceType<typeof THREE.Material>).dispose();
@@ -520,7 +533,7 @@ export function PreviewCanvas({ value, name, emote, preview, className = 'mmce-c
   usePreview2D(canvas2d, value, name, emote, !use3d);
   const onFail = useCallback(() => setFallback2d(true), []);
   usePreview3D(canvas3d, value, emote, use3d, onFail);
-  return use3d ? <canvas ref={canvas3d} className={className} /> : <canvas ref={canvas2d} className={className} role="img" aria-label={`${name || 'Your berry'} preview`} />;
+  return <canvas key={use3d ? '3d' : '2d'} ref={use3d ? canvas3d : canvas2d} className={className} role="img" aria-label={`${name || 'Your berry'} preview`} />;
 }
 
 // ---------------------------------------------------------------------------

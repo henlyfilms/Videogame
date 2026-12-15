@@ -6,7 +6,7 @@
  */
 import { MODES, type ModeCtx } from './modes';
 import { advanceElevation, grounded, jump } from './elevation';
-import { clearDeck, climbPoint, connectorNear, DECK_Z, dist, distanceField, INTERACT_RANGE, lineOfSight, moveCircle, nearestFree, roomAt, type CompiledMap } from './map';
+import { onDeck, clearDeck, climbPoint, connectorNear, DECK_Z, dist, distanceField, INTERACT_RANGE, lineOfSight, moveCircle, nearestFree, roomAt, type CompiledMap } from './map';
 import { assignRoles, ROLES, teamOf } from './roles';
 import { Rng } from './rng';
 import { BASE_SPEED, KILL_RANGE, type Settings } from './settings';
@@ -1246,6 +1246,14 @@ export function tick(st: MatchState, ctx: MatchCtx, dt: number): void {
       const target=st.players[p.swing.target];
       delete p.swing;
       if(target?.alive && !target.inVent && Math.abs(p.z-target.z)<1.5 && dist(p.pos,target.pos)<=KILL_RANGE[s.killDistance]+0.35 && lineOfSight(ctx.map,p.pos,target.pos,closedDoors(st)) && !tryShield(st,p,target)){
+        // Sweep the impact displacement against the same obstacles as walking.
+        const dx = target.pos.x - p.pos.x, dy = target.pos.y - p.pos.y;
+        const force = 1.15 / Math.max(0.01, Math.hypot(dx,dy));
+        const end = moveCircle(ctx.map,target.pos,dx*force,dy*force,undefined,closedDoors(st),target.floor*DECK_Z);
+        if (!target.floor || onDeck(ctx.map,end)) target.pos = end;
+        p.stunnedUntil = st.t + 0.085;
+        p.moveBudget = 0;
+        target.z = target.floor*DECK_Z;
         killPlayer(st,ctx,target,'knife',p.id);p.stats.kills++;
         emit(st,{t:st.t,type:'kill',actor:p.id,target:target.id,pos:{...target.pos},data:{weapon:'bat'}});
       }

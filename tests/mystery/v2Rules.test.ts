@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { expect, it } from 'vitest';
 import { randomCosmetics } from '../../src/mystery/characters/catalog';
+import { circleFree, PLAYER_RADIUS, INTERACT_RANGE } from '../../src/mystery/core/map';
 import { getMap } from '../../src/mystery/core/maps';
 import { applyAction, createMatch, tick, type Action, type PlayerSeed } from '../../src/mystery/core/match';
 import { project } from '../../src/mystery/core/project';
@@ -43,11 +44,16 @@ it.each(['melee', 'throw', 'dual'] as const)('%s enforces its melee and throw pe
 });
 
 it('resolves the bat after its windup', () => {
-  const { act, you, advance } = scenario({ murdererWeapon: 'bat' });
+  const { act, you, advance, st } = scenario({ murdererWeapon: 'bat' });
+  const before = st.players.p1!.pos.x;
   expect(act('p0', { a: 'kill', target: 'p1' })).toBe(true);
   advance(0.30);
   expect(you('p1').alive).toBe(true);
   advance(0.03);
+  expect(st.players.p1!.pos.x).toBeGreaterThan(before);
+  expect(you('p0').stunned).toBeGreaterThan(0);
+  advance(0.1);
+  expect(you('p0').stunned).toBe(0);
   expect(you('p1').alive).toBe(false);
 });
 
@@ -106,4 +112,13 @@ it.each([true, false])('drains a lit flashlight only when battery is limited (un
   advance(3);
   if (unlimitedBattery) expect(you('p2').battery).toBe(initial);
   else expect(you('p2').battery).toBeLessThan(initial);
+});
+
+it('keeps practice arrivals clear of all four emergency tables and within reach', () => {
+  for (const id of ['hq', 'manor', 'greenhouse', 'express'] as const) {
+    const m = getMap(id);
+    const { x, y } = m.emergency!;
+    expect(1.56).toBeLessThan(INTERACT_RANGE);
+    expect(circleFree(m, x - 1.56, y, PLAYER_RADIUS, undefined, 0), id).toBe(true);
+  }
 });

@@ -1,10 +1,10 @@
 .sandbox-panel {
-  position: fixed;
+  position: absolute;
   top: 78px;
   right: max(12px, env(safe-area-inset-right));
   z-index: 130;
   width: min(272px, calc(100vw - 24px));
-  max-height: calc(100dvh - 90px - env(safe-area-inset-bottom));
+  max-height: calc(100% - 90px - env(safe-area-inset-bottom));
   overflow: auto;
   overscroll-behavior: contain;
   border: 1px solid #486274;
@@ -49,6 +49,6 @@
 .sandbox-panel :is(button, select):hover { background: #304a60; }
 .sandbox-panel :focus-visible { outline: 2px solid #98efd1; outline-offset: -2px; }
 .sandbox-readout { font: 12px/1.45 monospace; color: #b7ccda; overflow-wrap: anywhere; white-space: pre-line; }
-.sandbox-panel a { color: #98efd1; }
+.sandbox-panel .sandbox-exit { color: #98efd1; padding: 5px 10px; }
 @media (max-height: 500px) { .sandbox-panel { width: min(246px, 43vw); } }
 @media (prefers-reduced-motion: no-preference) { .sandbox-panel button { transition: background-color .12s ease; } }

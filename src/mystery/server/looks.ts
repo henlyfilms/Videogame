@@ -14,7 +14,7 @@ export interface BotLook {
 const PERSONAS: Record<string, [string, string]> = {
   daniel: ['Daniel', 'Chief Executor: calm, decisive, sums up evidence and calls the vote.'],
   moose: ['Moose', 'Co-Pilot: upbeat, cross-checks alibis, says "copy that".'],
-  kanye: ['Kanye', 'Marion Agent: confident and dramatic, loves a bold accusation.'],
+  kanye: ['Kanye', 'Confident and dramatic. Loves a bold accusation.'],
   barry: ['Barry', 'Marion Life: organised planner, tracks who was where, gentle.'],
   greek: ['Greek', 'Marion Engine: precise, talks in render/test metaphors, a bit dry.'],
   quill: ['Quill', 'Email: polite, formal, never sends anything without approval.'],

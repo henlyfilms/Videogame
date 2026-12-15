@@ -1,3 +1,4 @@
+import { useMystery } from '../client/store';
 import { useState } from 'react';
 import type { LabOptions, PanelProps } from '../client/playground';
 import './sandbox-panel.css';
@@ -12,7 +13,7 @@ const choices = {
 };
 const fields = [['map', 'Map'], ['mode', 'Mode'], ['view', 'View'], ['floor', 'Floor'], ['role', 'Role'], ['gear', 'Weapon']] as const;
 const toggles = [['wire', 'Wireframe'], ['zero', 'Zero cooldown'], ['moving', 'Moving targets']] as const;
-const actions = [['reset', 'Reset dummies'], ['countdown', 'Emergency'], ['entry', 'Go to connector'], ['jump', 'Jump'], ['restart', 'Restart game']] as const;
+const actions = [['reset', 'Reset dummies'], ['countdown', 'Emergency'], ['entry', 'Go to connector'], ['pedestal', 'Go to pedestal'], ['jump', 'Jump'], ['restart', 'Restart game']] as const;
 
 export function SandboxPanel({ options, update, command, telemetry }: PanelProps) {
   const [open, setOpen] = useState(true);
@@ -36,9 +37,9 @@ export function SandboxPanel({ options, update, command, telemetry }: PanelProps
       <div className="sandbox-toggles">{toggles.map(([key, label]) => <label key={key}>
         <input type="checkbox" checked={options[key]} onChange={e => update({ [key]: e.currentTarget.checked })}/> {label}
       </label>)}</div>
-      <div className="sandbox-actions">{actions.map(([action, label]) => <button key={action} onClick={() => command(action)}>{label}</button>)}</div>
+      <div className="sandbox-actions">{actions.map(([action, label]) => <button key={action} onClick={e => { command(action); e.currentTarget.blur(); }}>{label}</button>)}</div>
       <p className="sandbox-readout">{telemetry}</p>
-      <a href="/?mystery">Exit sandbox</a>
+      <button className="sandbox-exit" onClick={() => useMystery.getState().leave()}>Exit sandbox</button>
     </div>}
   </aside>;
 }

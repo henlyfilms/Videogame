@@ -6,7 +6,7 @@
  */
 import type { Keybinds } from './prefs';
 
-export type InputAction = keyof Keybinds | 'jump' | 'menu' | 'confirm' | 'back' | 'emote1' | 'emote2' | 'emote3' | 'emote4' | 'next' | 'prev' | 'shoot';
+export type InputAction = keyof Keybinds | 'jump' | 'throw' | 'menu' | 'confirm' | 'back' | 'emote1' | 'emote2' | 'emote3' | 'emote4' | 'next' | 'prev' | 'shoot';
 
 type ActionHandler = (a: InputAction) => void;
 
@@ -43,6 +43,10 @@ export class Input {
       this.down.add(e.code);
       const map: [string, InputAction][] = (Object.entries(this.keys) as [keyof Keybinds, string][]).map(([k, code]) => [code, k]);
       for (const [code, act] of map) if (code === e.code && !['up', 'down', 'left', 'right'].includes(act)) this.fire(act);
+      if (this.captureNav && (e.code === 'AltLeft' || e.code === 'AltRight')) {
+        e.preventDefault();
+        this.fire('throw');
+      }
       if (e.code === 'Escape') this.fire('menu');
       if (e.code === 'Space') this.fire('jump');
       if (e.code === 'Digit1') this.fire('emote1');

@@ -3,7 +3,7 @@ import {chromium} from 'playwright';
 import WebSocket from 'ws';
 
 const base=process.env.BASE??'http://127.0.0.1:8876';
-for(const [path,status] of [['/healthz',200],['/hq-agents',404],['/api/info',404]]){
+for(const [path,status] of [['/healthz',200],['/hq-agents',404],['/api/info',404],['/mcp',404],['/api/agents',404],['/marion',404]]){
   assert.equal((await fetch(base+path)).status,status);
 }
 await new Promise((resolve,reject)=>{

@@ -188,8 +188,9 @@ export class ThreeDView implements ViewRenderer {
   private flash: THREE.SpotLight;
   private hands=new Hands();
   private beams=new Map<string,ReturnType<typeof beam>>();
-  private actions=new Map<string,number>();
-  private fallen=new Map<string,{at:number;height:number;push:number}>();
+  private actions=new Map<string,{at:number;kind:string}>();
+  private ghostLift = 0;
+  private fallen=new Map<string,{at:number;from:THREE.Vector3;end:THREE.Vector3;bat:boolean}>();
   private arc=new THREE.Line(new THREE.BufferGeometry().setFromPoints(Array.from({length:14},()=>new THREE.Vector3())),new THREE.LineBasicMaterial({color:0x9dffff,transparent:true}));
   private arcTime=0;
   private muzzle=new THREE.PointLight('#ffcf79',0,3.5);
@@ -331,7 +332,11 @@ export class ThreeDView implements ViewRenderer {
   }
 
   aimFacing(): number | null {
-    return this.mode === 'fp' ? this.yaw : null;
+    // The beam, target filtering and aiming must agree even when strafing
+    // or rotating in place. Unarmed third person still faces movement.
+    const snap = runtime.mode === 'match' ? runtime.snap : null;
+    const aiming = snap && (snap.mode === 'lightsout' || snap.you.hasGun || snap.you.role === 'murderer');
+    return this.mode === 'fp' || aiming ? this.yaw : null;
   }
 
   attachPointer(el: HTMLElement): () => void {
@@ -339,7 +344,7 @@ export class ThreeDView implements ViewRenderer {
     const sens = () => 0.0032 * this.prefs.sensitivity;
     const onDown = (e: PointerEvent) => {
       if (e.pointerType !== 'mouse') return;
-      if (this.mode === 'fp' || e.button === 0) {
+      if (!el.closest('.mm-root')?.querySelector('.sandbox-panel') && (this.mode === 'fp' || e.button === 0)) {
         if (document.pointerLockElement !== el) void el.requestPointerLock?.()?.catch?.(() => {});
       }
       dragging = { x: e.clientX, y: e.clientY };
@@ -381,12 +386,16 @@ export class ThreeDView implements ViewRenderer {
   fx(ev: MatchEvent, reducedMotion: boolean): void {
     const p = ev.pos;
     if (!p) return;
-    if(ev.actor && (ev.type==='shot'||ev.type==='kill')){
-      this.actions.set(ev.actor,performance.now());
-      const item=ev.data?.weapon;
-      if(ev.type==='shot'||item==='knife'||item==='tag') this.actors.get(ev.actor)?.rig.play(item==='throw'?'knife-twirl':ev.type==='shot'&&item!=='bat'?'gun-spin':'kill-lunge');
+    const kind = String(ev.data?.weapon ?? '');
+    if (!reducedMotion && ev.actor && (ev.type==='shot' || (ev.type==='kill' && ['knife','tag'].includes(kind)))) {
+      this.actions.set(ev.actor, {at:performance.now(),kind});
+      this.actors.get(ev.actor)?.rig.play(kind==='throw'?'release':kind==='bat'?'heavy':ev.type==='shot'?'recoil':'kill-lunge');
     }
-    if(ev.type==='kill'&&ev.target&&!reducedMotion)this.fallen.set(ev.target,{at:performance.now(),height:this.actors.get(ev.target)?.rig.group.position.y??0,push:ev.data?.weapon==='bat'?1.9:0.55});
+    if (ev.type==='kill' && ev.target && !reducedMotion) {
+      const from = this.actors.get(ev.target)?.rig.group.position.clone() ?? new THREE.Vector3(p.x,0,p.y);
+      const bat = kind === 'bat';
+      this.fallen.set(ev.target,{at:performance.now()+(bat?85:0),from,end:new THREE.Vector3(p.x,from.y,p.y),bat});
+    }
     const at = new THREE.Vector3(p.x, 0.6+(ev.target?this.actors.get(ev.target)?.rig.group.position.y??0:0), p.y);
     const burst = (n: number, color: string, speed: number, size: number, life: number, up = 3, grow = 0) => {
       for (let i = 0; i < n; i++) {
@@ -531,9 +540,8 @@ export class ThreeDView implements ViewRenderer {
     a.status = null;
   }
 
-  /** Ink outline (inverted hulls) on every part of a rig; skipped on low quality. */
+  /** Keep the kill silhouette readable at every quality level. */
   private syncHulls(a: Actor): void {
-    if (this.quality === 'low') return;
     const rev = (a.rig.group.userData.rev as number | undefined) ?? 0;
     if (rev === a.hullRev) return;
     a.hullRev = rev;
@@ -551,6 +559,12 @@ export class ThreeDView implements ViewRenderer {
   }
 
   render(f: FrameData, dt: number): void {
+    if (runtime.requestedYaw !== null) {
+      this.yaw = runtime.requestedYaw;
+      runtime.requestedYaw = null;
+      this.pitch = this.mode === 'fp' ? 0.05 : 0.42;
+      this.camInit = false;
+    }
     if (this.lost) return;
     const t0 = performance.now();
     this.lastDt = dt;
@@ -576,6 +590,8 @@ export class ThreeDView implements ViewRenderer {
     const now = performance.now();
     const localPlayer = f.players.find((p) => p.local);
     const elevation=localPlayer?.z??0;
+    const liftGoal = localPlayer?.ghost ? 0.3 : 0;
+    this.ghostLift = f.reducedMotion ? liftGoal : THREE.MathUtils.damp(this.ghostLift,liftGoal,5,dt);
     ms.updateDeck(f.reducedMotion?0:f.t,this.mode==='tp' && elevation<2.9);
     for (const p of f.players) {
       const a = this.actor(p);
@@ -583,7 +599,7 @@ export class ThreeDView implements ViewRenderer {
       const g = a.rig.group;
       g.rotation.z=0;
       g.visible = !(p.local && this.mode === 'fp');
-      g.position.set(p.pos.x, p.ghost ? 0.25 + Math.sin(now / 400) * 0.08 : p.z??0, p.pos.y);
+      g.position.set(p.pos.x, (p.z??0) + (p.ghost ? (p.local ? this.ghostLift : 0.3) + (f.reducedMotion?0:Math.sin(now/400)*0.08) : 0), p.pos.y);
       const squash=f.reducedMotion?0:Math.sin((p.landed??0)*Math.PI/0.17)*0.13;
       g.scale.set(1+squash*0.5,1-squash,1+squash*0.5);
       // Smooth heading (three: +z forward; world angle θ → rotation.y = π/2 − θ).
@@ -639,11 +655,18 @@ export class ThreeDView implements ViewRenderer {
     for (const [id, a] of this.actors) {
       if (a.seen === now) continue;
       const fall=this.fallen.get(id);
-      const age=(now-(fall?.at??-9999))/600;
-      if(age<1){
-        a.rig.group.visible=true;a.rig.group.rotation.z=1.52*age;
-        a.rig.group.position.y=(fall?.height??0)+0.23*Math.sin(Math.PI*age);
-        a.rig.group.translateX(-dt*(fall?.push??0));a.label.visible=false;continue;
+      const age = fall ? Math.max(0,(now-fall.at)/600) : 1;
+      if (fall && age<1) {
+        const g = a.rig.group;
+        g.visible=true;
+        g.rotation.z = (fall.bat ? 4.65 : 1.52)*age;
+        g.position.lerpVectors(fall.from,fall.end,1-(1-age)**2);
+        g.position.y += (fall.bat?0.65:0.23)*Math.sin(Math.PI*age) + 0.25*age;
+        g.scale.setScalar(1-Math.max(0,age-0.7)*3.2);
+        a.label.visible=false;
+        if (a.status) a.status.sprite.visible=false;
+        if (a.pet) a.pet.group.visible=false;
+        continue;
       }
       a.rig.group.rotation.z=0;
       a.rig.group.visible = false;
@@ -669,8 +692,7 @@ export class ThreeDView implements ViewRenderer {
         this.scene.add(g);
         this.bodies.set(b.id, g);
       }
-      const victim=f.bodies.find(body=>body.id===b.id);
-      const age=(now-(this.fallen.get(victim?.playerId??'')?.at??-9999))/600;
+      const age=(now-(this.fallen.get(b.playerId??'')?.at??-9999))/600;
       g.visible=age>=0.65; g.scale.setScalar(Math.min(1,Math.max(0,(age-0.65)*3)));
       g.position.set(b.pos.x,b.z??0,b.pos.y);
     }
@@ -858,13 +880,13 @@ export class ThreeDView implements ViewRenderer {
     // Camera.
     const sh = this.shake * 0.25;
     if (this.mode === 'fp') {
-      const head = new THREE.Vector3(f.focus.x, ghostView ? 1.25 : 0.95+elevation, f.focus.y);
+      const head = new THREE.Vector3(f.focus.x, 0.95+elevation+this.ghostLift, f.focus.y);
       this.camera.position.copy(head).add(new THREE.Vector3((Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh, 0));
       const dir = new THREE.Vector3(Math.cos(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.sin(this.yaw) * Math.cos(this.pitch));
       this.camera.lookAt(head.clone().add(dir));
     } else {
       this.camDist += (this.camDistGoal - this.camDist) * Math.min(1, dt * 8);
-      const target = new THREE.Vector3(f.focus.x, 1.0+elevation, f.focus.y);
+      const target = new THREE.Vector3(f.focus.x, 1.0+elevation+this.ghostLift, f.focus.y);
       // Collide the camera boom with walls (grid ray in the map plane).
       const back = this.yaw + Math.PI;
       const flatDist = this.camDist * Math.cos(this.pitch);
@@ -875,7 +897,7 @@ export class ThreeDView implements ViewRenderer {
       const room = Math.max(0.12, hit - 0.3);
       const pitch = room < flatDist ? Math.min(1.5, Math.acos(Math.min(1, room / this.camDist))) : this.pitch;
       const d = this.camDist * Math.cos(pitch);
-      const desired = this.tmpCam.set(f.focus.x + Math.cos(back) * d, 1.0+elevation + this.camDist * Math.sin(pitch), f.focus.y + Math.sin(back) * d);
+      const desired = this.tmpCam.set(f.focus.x + Math.cos(back) * d, 1.0+elevation+this.ghostLift + this.camDist * Math.sin(pitch), f.focus.y + Math.sin(back) * d);
       if (!this.camInit) {
         this.camPos.copy(desired);
         this.camInit = true;
@@ -921,7 +943,7 @@ export class ThreeDView implements ViewRenderer {
         });
         this.clock.material.depthTest=true;this.scene.add(this.clock);this.clockKey=key;
       }
-      this.clock!.position.set(button.x,1.83,button.y);
+      this.clock!.position.set(button.x,1.55,button.y);
       this.clock!.visible=true;
       this.beacon.position.set(button.x,2,button.y);
       this.beacon.intensity=timer.remaining?20+12*(rm?0:Math.sin(f.t*10)):0;
@@ -935,8 +957,9 @@ export class ThreeDView implements ViewRenderer {
     this.arc.material.opacity=Math.max(0,(this.arcTime-now)/350);
     this.renderer.render(this.scene, this.camera);
     if(this.mode==='fp'&&localPlayer){
-      const action=Math.max(0,1-(now-(this.actions.get(localPlayer.id)??-9999))/420);
-      this.hands.render(this.renderer,f,localPlayer,this.camera.aspect,this.yaw,dt,action);
+      const motion = this.actions.get(localPlayer.id);
+      const action = motion ? Math.max(0,1-(now-motion.at)/(motion.kind==='bat'?660:420)) : 0;
+      this.hands.render(this.renderer,f,localPlayer,this.camera.aspect,this.yaw,dt,action,motion?.kind);
     }
     this.frameMs = performance.now() - t0;
   }

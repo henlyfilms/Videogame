@@ -48,7 +48,7 @@ import {
 } from './rig3d-parts';
 
 export type Quality = 'low' | 'medium' | 'high';
-export type OneShot = 'wave' | 'celebrate' | 'sulk' | 'scared' | 'knife-twirl' | 'gun-spin' | 'magnify' | 'shrug' | 'kill-lunge' | 'squish';
+export type OneShot = 'wave' | 'celebrate' | 'sulk' | 'scared' | 'knife-twirl' | 'gun-spin' | 'magnify' | 'shrug' | 'kill-lunge' | 'release' | 'recoil' | 'heavy' | 'squish';
 export type Held = 'bat'|'plasma'|'taser'|'gun' | 'knife' | 'flashlight' | null;
 
 export interface RigState {
@@ -568,7 +568,10 @@ const ONE_SHOT_DUR: Record<OneShot, number> = {
   'gun-spin': 1.2,
   magnify: 2.0,
   shrug: 1.3,
-  'kill-lunge': 0.65,
+  'kill-lunge': 0.46,
+  release: 0.48,
+  recoil: 0.28,
+  heavy: 0.68,
   squish: 0.4,
 };
 
@@ -1185,6 +1188,22 @@ export function createBerry(cIn: Cosmetics, opts?: { quality?: Quality }): Berry
           p.armL = { x: -0.5, z: 1.3 * env };
           p.armR = { x: -0.5, z: 1.3 * env };
           p.expr = 'smug';
+          break;
+        case 'release':
+          p.armR = { x: -1.1 - 1.5*env, z: 0.25 + 0.4*env };
+          p.fwd = 0.22*env;
+          p.leanX = 0.3*env;
+          break;
+        case 'recoil':
+          p.armR = { x: -1.38 - 0.6*env, z: 0.2 };
+          p.fwd = -0.12*env;
+          p.leanX = -0.23*env;
+          break;
+        case 'heavy':
+          p.armR = { x: -1.3 + 1.15*Math.sin(2*Math.PI*k), z: 0.2+0.86*env };
+          p.yaw = -0.95*Math.sin(2*Math.PI*k);
+          p.fwd = 0.22*env;
+          p.leanX = 0.36*env;
           break;
         case 'kill-lunge': {
           const l = k < 0.35 ? ease(k / 0.35) : 1 - ease((k - 0.35) / 0.65);

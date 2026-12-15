@@ -15,8 +15,8 @@ import { normalizeCode, isValidCode } from '../net/protocol';
 import { sfx } from '../audio/sfx';
 import { BerryAvatar, MIcon } from './common';
 import { EnergySlash, starfield, useViewport } from './kit';
-import { playground, lab } from '../client/playground';
-import { restartLab, updateLab, labCommand, pumpLab } from '../client/labController';
+import { lab } from '../client/playground';
+import { restartLab, updateLab, labCommand, pumpLab, targetReadout } from '../client/labController';
 import { SandboxPanel } from './SandboxPanel';
 import { GameView } from './GameView';
 import { Hud } from './Hud';
@@ -185,6 +185,7 @@ function Toasts() {
 }
 
 function MatchScreen() {
+  const playground = useMystery(s => s.sandbox);
   const room = useMystery((s) => s.room)!;
   const snap = useMystery((s) => s.snap);
   const view = useMystery((s) => s.matchView) ?? '2d';
@@ -209,6 +210,8 @@ function MatchScreen() {
       {playground && room.practice && <SandboxPanel options={{...lab}} update={updateLab} command={labCommand}
         telemetry={`x ${snap.you.pos.x.toFixed(2)}  y ${snap.you.pos.y.toFixed(2)}  z ${snap.you.z.toFixed(2)}
 vz ${snap.you.vz.toFixed(2)}  floor ${snap.you.floor}  ${snap.you.grounded?'grounded':'airborne'}
+${targetReadout()}
+Emergency ${snap.you.emergencyIn > 0 ? 'in ' + Math.ceil(snap.you.emergencyIn) : Math.ceil(snap.you.emergencyCooldown) + 's'}
 collidingProp ${snap.you.collidingProp??'—'}`}/>}
     </div>
   );
@@ -247,6 +250,7 @@ function Wardrobe() {
 }
 
 export function MysteryApp({ onExit }: { onExit?: () => void }) {
+  const playground = useMystery(s => s.sandbox);
   const screen = useMystery((s) => s.screen);
   const room = useMystery((s) => s.room);
   const prefs = useMystery((s) => s.prefs);
@@ -260,7 +264,15 @@ export function MysteryApp({ onExit }: { onExit?: () => void }) {
     const timer=setTimeout(restartLab,0);
     const interval=setInterval(pumpLab,32);
     return ()=>{clearTimeout(timer);clearInterval(interval);};
-  },[]);
+  },[playground]);
+  useEffect(() => {
+    if (playground || !/^https?:$/.test(location.protocol)) return;
+    const url = new URL(location.href);
+    if (url.searchParams.get('sandbox') !== 'mystery') return;
+    url.searchParams.delete('sandbox');
+    url.searchParams.set('mystery', '');
+    history.replaceState(history.state, '', url);
+  }, [playground]);
   // Live "what each Marion agent is working on" (name tags + crew list).
   useEffect(() => { if (import.meta.env.VITE_APP_MODE !== 'public-mystery') startLiveStatus(); }, []);
   // Invite links: ?room=CODE jumps straight into the room.

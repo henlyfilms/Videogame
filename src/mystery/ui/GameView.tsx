@@ -90,6 +90,7 @@ class TwoDView implements ViewRenderer {
 }
 
 export function GameView({ view, onRenderer }: { view: ViewMode; onRenderer?: (r: ViewRenderer | null) => void }) {
+  const gesture = useRef<{ id: number; button: number; distance: number } | null>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [failed3d, setFailed3d] = useState(false);
@@ -135,7 +136,7 @@ export function GameView({ view, onRenderer }: { view: ViewMode; onRenderer?: (r
         runtime.aimFacing = r.aimFacing?.() ?? null;
         runtime.update(dt, room.settings.playerSpeed);
         const ctx = refreshContext();
-        const frame = buildFrame({ map: runtime.map(), room, snap: st.snap, pid: st.pid, prefs: st.prefs, ctx, t: (now - t0) / 1000, zoom: 1 });
+        const frame = buildFrame({ playground: st.sandbox, map: runtime.map(), room, snap: st.snap, pid: st.pid, prefs: st.prefs, ctx, t: (now - t0) / 1000, zoom: 1 });
         r.render(frame, dt);
       };
       loop();
@@ -162,15 +163,24 @@ export function GameView({ view, onRenderer }: { view: ViewMode; onRenderer?: (r
   }, [use3d, view, onRenderer]);
 
   return (
-    <div ref={wrap} onContextMenu={e=>e.preventDefault()} onPointerDown={e=>{
-      if(e.pointerType!=='mouse'||e.button===1)return;
-      const st=useMystery.getState(),you=st.snap?.you;
-      if(!you?.alive||st.taskStation||st.snap?.phase!=='play')return;
-      if(e.button===2){
-        if(you.role==='murderer'&&st.room?.settings.murdererWeapon==='dual')st.act({a:'throw',dir:runtime.local.facing});
-        else if(st.room?.settings.mode==='lightsout')doAction('flashlight');
-      }else if(you.hasGun)doAction('shoot');
-      else if(you.team==='murderers')doAction('kill');
+    <div ref={wrap} onContextMenu={e => e.preventDefault()} onPointerDown={e => {
+      gesture.current = e.pointerType === 'mouse' && (e.button === 0 || e.button === 2)
+        ? { id: e.pointerId, button: e.button, distance: 0 } : null;
+    }} onPointerMove={e => {
+      const g = gesture.current;
+      if (g && g.id === e.pointerId) g.distance += Math.hypot(e.movementX, e.movementY);
+    }} onPointerCancel={() => { gesture.current = null; }} onPointerUp={e => {
+      const g = gesture.current;
+      gesture.current = null;
+      if (!g || g.id !== e.pointerId || g.button !== e.button || g.distance > 5) return;
+      const st = useMystery.getState();
+      const you = st.snap?.you;
+      if (!you?.alive || st.taskStation || st.snap?.phase !== 'play') return;
+      if (e.button === 2) {
+        if (you.role === 'murderer' && st.room?.settings.murdererWeapon === 'dual') doAction('throw');
+        else if (st.room?.settings.mode === 'lightsout') doAction('flashlight');
+      } else if (you.hasGun) doAction('shoot');
+      else if (you.team === 'murderers') doAction('kill');
     }} style={{ position: 'absolute', inset: 0, touchAction: 'none' }}>
       <canvas key={use3d ? '3d' : '2d'} ref={canvasRef} style={{ width: '100%', height: '100%', display: 'block' }} aria-label="Game view" />
     </div>

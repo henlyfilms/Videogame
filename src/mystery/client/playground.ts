@@ -16,8 +16,7 @@ export interface LabOptions {
 export interface PanelProps {
   options: LabOptions;
   update(patch:Partial<LabOptions>):void;
-  command(action:'reset'|'countdown'|'entry'|'jump'|'restart'):void;
+  command(action:'reset'|'countdown'|'entry'|'pedestal'|'jump'|'restart'):void;
   telemetry:string;
 }
-export const playground=new URLSearchParams(typeof location==='undefined'?'':location.search).get('sandbox')==='mystery';
 export const lab: LabOptions={map:'hq',mode:'classic',view:'3d-fp',floor:0,role:'crewmate',gear:'melee',zero:true,wire:false,fog:0.35,moving:false};

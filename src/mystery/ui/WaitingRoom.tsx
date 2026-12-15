@@ -116,7 +116,6 @@ export function WaitingRoom() {
   const [now, setNow] = useState(0);
   const [copied, setCopied] = useState(false);
   const [showBots, setShowBots] = useState(false);
-  /** Locked wardrobe item offered for purchase. */
   const tc = teamColors(prefs.colorblind !== 'none');
   const link = inviteLink(room.code);
   const mapName = useMemo(() => availableMaps().find((m) => m.id === room.settings.map)?.name ?? room.settings.map, [room.settings.map]);

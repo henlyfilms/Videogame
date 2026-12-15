@@ -23,7 +23,7 @@ import { PING_COOLDOWN } from '../core/match';
 import { runtime } from '../client/runtime';
 import { isFixStation, taskClosedAt, useMystery } from '../client/store';
 import { Bar, BerryAvatar, colorHex, fmtTime, MIcon, Modal, readable, teamColors } from './common';
-import { Kbd, Presence, SchematicMap, Siren, STATION_ICON, Tick, useBox, useSticky, useViewport, type SchematicMarker } from './kit';
+import { keyLabel, Kbd, Presence, SchematicMap, Siren, STATION_ICON, Tick, useBox, useSticky, useViewport, type SchematicMarker } from './kit';
 import { SettingsMenu } from './Menus';
 import { TaskModalPresence } from './tasks/TaskModal';
 import { sfx } from '../audio/sfx';
@@ -50,6 +50,7 @@ interface ActionDef {
   cdMax?: number;
   tone: Tone;
   hotkey?: keyof Keybinds;
+  binding?: string;
   ready?: boolean;
   /** Higher wins the big slot when ready. */
   prio: number;
@@ -95,7 +96,7 @@ function BigAction({ a }: { a: ActionDef }) {
       <span className="mmh-big-label" data-long={a.label.length > 7}>
         {a.label}
       </span>
-      {a.hotkey && <Kbd k={a.hotkey} className="mmh-big-key" />}
+      {(a.hotkey || a.binding) && <Kbd code={a.binding} k={a.hotkey} className="mmh-big-key" />}
     </button>
   );
 }
@@ -110,7 +111,7 @@ function SmallAction({ a, i }: { a: ActionDef; i: number }) {
         {cooling && <span className="mmh-cd small">{Math.ceil(a.cd!)}</span>}
       </span>
       <span className="mmh-small-label">{a.label}</span>
-      {a.hotkey && <Kbd k={a.hotkey} className="mmh-small-key" />}
+      {(a.hotkey || a.binding) && <Kbd code={a.binding} k={a.hotkey} className="mmh-small-key" />}
     </button>
   );
 }
@@ -240,8 +241,11 @@ export function Hud({ snap, settings }: { snap: Snapshot; settings: Settings }) 
     actions.push({ id: 'use', icon: ctx.use?.kind === 'emergency' ? 'siren' : 'use', label: useLabel.length > 12 ? 'Use' : useLabel, onClick: doUse, disabled: !ctx.use, tone: 'yellow', hotkey: 'use', ready: !!ctx.use, prio: 3 });
     if (mode.reports && you.alive) actions.push({ id: 'report', icon: ctx.inspect ? 'magnifier' : 'megaphone', label: ctx.inspect ? 'Inspect' : 'Report', onClick: () => doAction('report'), disabled: !ctx.report && !ctx.inspect, tone: 'red', hotkey: 'report', ready: !!ctx.report || !!ctx.inspect, prio: 6 });
     if (role.canKill && you.alive) {
-      const killLabel = you.role === 'poisoner' ? 'Poison' : you.role === 'seeker' ? 'Tag' : settings.murdererWeapon==='bat'?'Swing':settings.murdererWeapon==='throw'?'Throw':ctx.kill || !settings.knifeThrow || you.role !== 'murderer' ? 'Kill' : 'Throw';
-      actions.push({ id: 'kill', icon: you.role === 'poisoner' ? 'vial' : you.role === 'seeker' ? 'crosshair' : 'knife', label: killLabel, onClick: () => doAction('kill'), disabled: !ctx.kill && !(you.role === 'murderer' && settings.knifeThrow), cd: you.killCd, cdMax: settings.killCooldown, tone: 'red', hotkey: 'kill', ready: !!ctx.kill, prio: 5 });
+      const dual = you.role === 'murderer' && settings.murdererWeapon === 'dual';
+      const throwing = you.role === 'murderer' && settings.murdererWeapon === 'throw';
+      const killLabel = you.role === 'poisoner' ? 'Poison' : you.role === 'seeker' ? 'Tag' : throwing ? 'Throw' : settings.murdererWeapon === 'bat' ? 'Swing' : dual ? 'Melee' : 'Kill';
+      actions.push({ id: 'kill', icon: you.role === 'poisoner' ? 'vial' : you.role === 'seeker' ? 'crosshair' : 'knife', label: killLabel, onClick: () => doAction('kill'), disabled: !ctx.kill && !throwing, cd: you.killCd, cdMax: settings.killCooldown, tone: 'red', hotkey: 'kill', binding: dual ? `${keyLabel(prefs.keys.kill)} / LMB` : undefined, ready: !!ctx.kill, prio: 5 });
+      if (dual) actions.push({ id: 'throw', icon: 'knife', label: 'Throw', onClick: () => doAction('throw'), cd: you.killCd, cdMax: settings.killCooldown, tone: 'red', binding: 'Alt / RMB', prio: 2 });
     }
     if (you.hasGun && you.alive) actions.push({ id: 'shoot', icon: 'gun', label: 'Shoot', onClick: () => doAction('shoot'), disabled: !ctx.shoot, cd: you.gunCd, cdMax: settings.gunCooldown, tone: 'gold', ready: !!ctx.shoot, prio: 5 });
     if (role.canVent && (you.role !== 'hider' || you.ventUses > 0) && you.alive)
@@ -324,7 +328,7 @@ export function Hud({ snap, settings }: { snap: Snapshot; settings: Settings }) 
 
   return (
     <div className="mmh" data-team={you.team} data-ghost={isGhost}>
-      {countdown>0&&<div role="alert" style={{position:'absolute',top:'37%',width:'100%',textAlign:'center',font:'bold clamp(24px,4vw,62px) Oswald',color:'#fff0aa',background:'#a82021dd',padding:'12px 0'}}>EMERGENCY MEETING IN {countdown}</div>}
+      {countdown>0&&<div role="alert" style={{position:'absolute',top:'65%',width:'100%',textAlign:'center',font:'bold clamp(16px,2.55vw,40px) Oswald',color:'#fff0aa',background:'#a82021dd',padding:'12px 0'}}>EMERGENCY MEETING IN {countdown}</div>}
       {you.stunned>0&&<div className="mmh-notice warn">{you.climbing?'Changing floor':'Stunned'} · {Math.ceil(you.stunned)}</div>}
       {coarse&&you.alive&&<button className="mm-btn mm-pill" style={{position:'absolute',bottom:'12%',left:'44%',pointerEvents:'auto'}} onClick={()=>doAction('jump')}>Jump</button>}
       {coarse && snap.phase === 'play' && !taskStation && (

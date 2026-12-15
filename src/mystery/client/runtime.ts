@@ -42,6 +42,7 @@ export class Runtime {
   elevation=grounded();
   local = { pos: { x: 0, y: 0 } as Vec2, facing: Math.PI / 2, moving: false, seq: 1, ready: false };
   private lastSent = 0;
+  private lastSentFacing = 0;
   private lastSentPos: Vec2 = { x: 0, y: 0 };
   private samples = new Map<string, Sample[]>();
   private lastSeen = new Map<string, number>();
@@ -58,6 +59,8 @@ export class Runtime {
   bumpAt = 0;
   /** Yaw the 3D camera looks along (screen-up), or null in 2D. Set by the 3D view each frame. */
   cameraYaw: number | null = null;
+  /** One-shot camera alignment after a practice teleport. */
+  requestedYaw: number | null = null;
   /** World point under the mouse (2D view, while the mouse is in use), for pings. */
   cursorWorld: Vec2 | null = null;
   /** Increments on every snapshot (renderers can diff). */
@@ -77,6 +80,7 @@ export class Runtime {
   }
 
   resetMatch(): void {
+    this.requestedYaw = null;
     this.mode = 'match';
     this.samples.clear();
     this.snap = null;
@@ -84,6 +88,7 @@ export class Runtime {
   }
 
   resetLobby(): void {
+    this.requestedYaw = null;
     this.mode = 'lobby';
     this.samples.clear();
     this.snap = null;
@@ -218,9 +223,10 @@ export class Runtime {
     }
     if (this.aimFacing !== null) this.local.facing = this.aimFacing;
     this.local.moving = moving;
-    const changed = dist(this.lastSentPos, this.local.pos) > 0.01;
+    const changed = dist(this.lastSentPos, this.local.pos) > 0.01 || Math.abs(this.local.facing - this.lastSentFacing) > 0.01;
     if (now - this.lastSent >= SEND_INTERVAL && (changed || now - this.lastSent > 400)) {
       this.lastSent = now;
+      this.lastSentFacing = this.local.facing;
       this.lastSentPos = { ...this.local.pos };
       const seq = ++this.local.seq;
       if (this.mode === 'lobby') this.sendFn({ t: 'lobby.move', x: this.local.pos.x, y: this.local.pos.y, facing: this.local.facing, seq });

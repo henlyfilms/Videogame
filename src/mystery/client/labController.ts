@@ -3,7 +3,7 @@ import { DECK_Z, moveCircle, onDeck, touches, PLAYER_RADIUS } from '../core/map'
 import { teamOf } from '../core/roles';
 import type { PlayerState, Vec2 } from '../core/types';
 import type { Room } from '../server/room';
-import { lab, playground, type PanelProps } from './playground';
+import { lab, type PanelProps } from './playground';
 import { runtime } from './runtime';
 import { localPractice, useMystery } from './store';
 
@@ -12,9 +12,12 @@ const anchors=new Map<string,Vec2>();
 let initialized:Room|undefined;
 
 export function restartLab(){
-  if(!playground)return;
   const state=useMystery.getState();
-  if(state.room)state.leave();
+  if (!state.sandbox) return;
+  if (state.room) {
+    state.leave();
+    useMystery.setState({ sandbox: true });
+  }
   lab.floor=0;
   initialized=undefined;
   state.startFreeplay({map:lab.map,mode:lab.mode,role:lab.role});
@@ -30,7 +33,7 @@ function resetTargets(r:Room,p:PlayerState){
   const st=r.match!,m=r.ctx!.map;
   st.bodies=[];st.projectiles=[];st.gunDrop=null;
   anchors.clear();
-  const heading=runtime.aimFacing??runtime.local.facing;
+  const heading = runtime.cameraYaw ?? runtime.aimFacing ?? runtime.local.facing;
   for (const id of st.order.filter(id=>id!==p.id)){
     const dummy=st.players[id]!;
     const a=heading+[0,0.78,-0.78][anchors.size]!;
@@ -85,10 +88,17 @@ export const labCommand:PanelProps['command']=action=>{
   const st=r.match,p=st.players[r.hostId]!;
   if(action==='entry')return updateLab({floor:0});
   if(action==='jump')return useMystery.getState().act({a:'jump'});
-  if(action==='countdown'){
+  if(action==='countdown' || action==='pedestal'){
     if(st.hns){useMystery.getState().toast('Switch to Classic or Lights Out for meetings');return;}
-    place(p,r.ctx.map.emergency!,0);
+    // All four maps have clear ground west of the pedestal. Starting a
+    // collision sweep at the centre can trap the player inside its table.
+    const button = r.ctx.map.emergency!;
+    place(p, { x: button.x - 1.56, y: button.y }, 0);
+    p.facing = runtime.local.facing = 0;
+    if (lab.view !== '2d') runtime.requestedYaw = 0;
+    if (action === 'pedestal' && st.emergencyReadyAt <= st.t) st.emergencyReadyAt = st.t + 4;
     runtime.local.pos={...p.pos};
+    if (action === 'pedestal') return;
     st.emergencyReadyAt=0;p.emergencyLeft=1;
     useMystery.getState().act({a:'emergency'});
   }
@@ -98,6 +108,14 @@ export const labCommand:PanelProps['command']=action=>{
     resetTargets(r,p);
   }
 };
+
+export function targetReadout() {
+  const r = localPractice();
+  if (!r?.match) return '';
+  const { players, t } = r.match;
+  const targets = Object.values(players).filter(p => p.id !== r.hostId);
+  return `Targets down ${targets.filter(p => !p.alive).length} · stunned ${targets.filter(p => p.stunnedUntil > t).length}`;
+}
 
 export function pumpLab() {
   const r=localPractice();

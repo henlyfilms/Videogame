@@ -114,12 +114,16 @@ export function doAction(a: InputAction): void {
     case 'jump':
       if(snap?.you.alive&&runtime.canMove()){runtime.elevation.buffered=0.1;st.act({a:'jump'});}
       return;
+    case 'throw':
+      if (snap?.phase === 'play' && snap.you.alive && snap.you.role === 'murderer' && st.room?.settings.murdererWeapon === 'dual') {
+        st.act({ a: 'throw', dir: runtime.cameraYaw ?? runtime.aimFacing ?? runtime.local.facing });
+      }
+      return;
     case 'kill':
       if (!snap) return;
       if (snap.you.role === 'poisoner' && c.kill) return st.act({ a: 'poison', target: c.kill });
-      if (snap.you.role==='murderer' && st.room?.settings.murdererWeapon==='throw') return st.act({a:'throw',dir:runtime.local.facing});
+      if (snap.you.role==='murderer' && st.room?.settings.murdererWeapon==='throw') return st.act({ a: 'throw', dir: runtime.cameraYaw ?? runtime.aimFacing ?? runtime.local.facing });
       if (c.kill) return st.act({ a: 'kill', target: c.kill });
-      if (snap.you.role === 'murderer' && st.room?.settings.knifeThrow && snap.you.killCd <= 0) return st.act({ a: 'throw', dir: runtime.local.facing });
       return;
     case 'shoot':
       if (c.shoot) st.act({ a: 'shoot', target: c.shoot });

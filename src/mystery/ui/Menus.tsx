@@ -117,7 +117,7 @@ export function TitleScreen() {
           <button className="mm-btn" onClick={() => setScreen('freeplay')}>
             <MIcon name="flag" /> Freeplay &amp; Tutorial
           </button>
-          <button className="mm-btn" onClick={() => location.assign('/?sandbox=mystery')}>
+          <button className="mm-btn" onClick={() => useMystery.setState({ sandbox: true })}>
             <MIcon name="gear" /> Sandbox Playground
           </button>
           <button className="mm-btn" onClick={() => setScreen('howto')}>

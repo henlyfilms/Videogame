@@ -47,7 +47,9 @@ export interface BerryPose {
   emote?: string | null;
   ghost?: boolean;
   alpha?: number;
-  hold?: 'gun' | 'knife' | 'flashlight' | null;
+  hold?: 'gun' | 'knife' | 'flashlight' | 'plasma' | 'bat' | 'taser' | null;
+  action?: number;
+  throwing?: boolean;
   flashlightOn?: boolean;
   /** Vertical aim of a held gun / flashlight, -1 (up the screen) … 1 (down), so the beam matches the facing. */
   aimY?: number;
@@ -753,12 +755,18 @@ function computeAnim(pose: BerryPose, seed: number): Anim {
     a.armB = -0.6 - Math.sin(t * 1.6) * 0.25;
     a.tilt = Math.sin(t * 1.3) * 0.06 + (pose.moving ? 0.12 : 0);
   }
-  if (pose.hold === 'gun' || pose.hold === 'flashlight') {
+  if (pose.hold === 'gun' || pose.hold === 'plasma' || pose.hold === 'taser' || pose.hold === 'flashlight') {
     a.armF = 1.45 - Math.max(-1, Math.min(1, pose.aimY ?? 0)) * 0.85 + Math.sin(t * 2) * 0.03;
     a.bendF = 0.05;
-  } else if (pose.hold === 'knife') {
+  } else if (pose.hold === 'knife' || pose.hold === 'bat') {
     a.armF = 1.05 + Math.sin(t * 3) * 0.08;
     a.bendF = 0.5;
+  }
+  if (pose.action) {
+    const swing = pose.hold === 'bat' || pose.hold === 'knife';
+    a.armF += pose.action * (pose.throwing ? 1.55 : swing ? -1.38 : 0.42);
+    a.tilt += pose.action * (swing ? 0.27 : -0.15);
+    a.bendF *= 1 - pose.action;
   }
   if (pose.scared) {
     a.expr = 'scared';
@@ -979,16 +987,25 @@ function drawLeg(ctx: Ctx, hx: number, off: [number, number], shoe: string, leg:
   line(ctx, fx - 1.6, fy - 0.3, fx + 4.6, fy - 0.3, 'rgba(255,255,255,0.5)', 0.7);
 }
 
-function drawHeld(ctx: Ctx, hold: 'gun' | 'knife' | 'flashlight', hx: number, hy: number, angle: number, pose: BerryPose): void {
+function drawHeld(ctx: Ctx, hold: 'gun' | 'knife' | 'flashlight' | 'plasma' | 'bat' | 'taser', hx: number, hy: number, angle: number, pose: BerryPose): void {
   ctx.save();
   ctx.translate(hx, hy);
   ctx.rotate(Math.PI / 2 - angle);
   switch (hold) {
+    case 'bat':
+      ctx.rotate(-0.57);
+      poly(ctx, [[-3,-1.1],[6,-1.4],[17,-3.1],[20,-2],[20,2],[17,3.1],[6,1.4],[-3,1.1]]);
+      fs(ctx, '#c78350', 1.2);
+      line(ctx, 7, -0.4, 17, -1.4, '#ffda96', 1);
+      break;
+    case 'plasma':
+    case 'taser':
     case 'gun':
       rr(ctx, -1.5, -2.6, 11, 4.2, 1.4);
       fs(ctx, '#4a5068', 1.2);
       rr(ctx, 8.6, -2.2, 2.6, 3.4, 0.8);
-      fs(ctx, '#ff7a1a', 1);
+      fs(ctx, hold === 'gun' ? '#ff7a1a' : hold === 'plasma' ? '#6dfaff' : '#fff553', 1);
+      if (hold === 'taser') for (const y of [-1.6,1]) line(ctx,11,y,15,y,'#fff553',1.5);
       rr(ctx, -0.8, 0.2, 3.2, 5, 1);
       fs(ctx, '#2f3446', 1.1);
       line(ctx, 0.8, -1.6, 7.6, -1.6, 'rgba(255,255,255,0.35)', 0.7);

@@ -24,10 +24,23 @@ try {
     await expect(p.locator('.lodge-update [role="status"]')).toHaveText("You're up to date.");
   }
   await p.getByRole('button',{name:'Close',exact:true}).click();
+  const documentId = await p.evaluate(()=>performance.timeOrigin);
+  const click=name=>p.getByRole('button',{name,exact:true}).click();
+  await click('HQ Sandbox');
+  await click('Leave sandbox');
+  await p.locator('[data-signal="on"]').waitFor();
   await p.getByRole('button',{name:'Game library',exact:true}).click();
   await p.getByRole('button',{name:/START GAME/}).click();
+  await click('Sandbox Playground');
+  await p.locator('.cab-crt .sandbox-panel').waitFor();
+  await click('Exit sandbox');
+  await click('Expand Fullscreen');
+  await click('Return to Cabinet');
+  expect(await p.evaluate(()=>performance.timeOrigin)).toBe(documentId);
+  console.log('Both Electron sandboxes and cabinet transitions passed');
   await p.getByRole('button',{name:'Create Room',exact:true}).click();
   await p.locator('.mml-code').first().waitFor();
   console.log('Online Mystery room created in Electron');
+  if (process.env.CHECK_INSTALLED) await p.waitForTimeout(5500);
   expect(errorTypes).toEqual([]);
 } finally { await app.close(); }

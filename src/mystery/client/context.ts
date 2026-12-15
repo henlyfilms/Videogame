@@ -3,7 +3,7 @@
  * shoot / report / vent targets. Computed client-side from the (filtered)
  * snapshot; the server re-validates every action anyway.
  */
-import { connectorNear, dist, INTERACT_RANGE, lineOfSight, type CompiledMap } from '../core/map';
+import { clearDeck, connectorNear, dist, INTERACT_RANGE, lineOfSight, type CompiledMap } from '../core/map';
 import { GUN_RANGE, REPORT_RANGE, VENT_RANGE } from '../core/match';
 import { MODES } from '../core/modes';
 import type { Snapshot } from '../core/project';
@@ -85,7 +85,7 @@ export function computeContext(snap: Snapshot | null, map: CompiledMap, settings
     for (const st of map.def.stations) {
       if((st.floor??0)!==you.floor) continue;
       const k = st.kind;
-      if (k === 'emergency' && mode.meetings) add({ kind: 'emergency', id: st.id, station: k, label: you.emergencyCooldown>0?'Emergency · '+Math.ceil(you.emergencyCooldown)+'s':'Emergency meeting', pos: st });
+      if (k === 'emergency' && mode.meetings) add({ kind: 'emergency', id: st.id, station: k, label: you.emergencyCooldown>0?'Unlock '+Math.ceil(you.emergencyCooldown)+'s':'Emergency', pos: st });
       else if ((k === 'admin' || k === 'cams' || k === 'vitals' || k === 'doorlog') && mode.id !== 'hideseek') add({ kind: 'facility', id: st.id, station: k, label: FACILITY_LABEL[k] ?? k, pos: st });
       else if ((k === 'lightsPanel' && sab === 'lights') || (k === 'commsPanel' && sab === 'comms')) add({ kind: 'fix', id: st.id, station: k, label: k === 'lightsPanel' ? 'Fix lights' : 'Fix comms', pos: st });
       else if (((k === 'meltdownA' || k === 'meltdownB') && sab === 'meltdown') || ((k === 'pressureA' || k === 'pressureB') && sab === 'pressure'))
@@ -108,14 +108,14 @@ export function computeContext(snap: Snapshot | null, map: CompiledMap, settings
   }
   const role = ROLES[you.role];
   const others = snap.players.filter((p) => p.id !== you.id && p.pos && p.alive && !p.ghost);
-  const nearest = (range: number, filter: (id: string) => boolean) => {
+  const nearest = (range: number, filter: (id: string) => boolean, melee = false) => {
     let best: string | null = null;
     let bd = range;
     for (const p of others) {
-      if (!filter(p.id)) continue;
+      if (!filter(p.id) || (melee && Math.abs((p.z ?? 0) - you.z) > 1.5)) continue;
       const pos = runtime.remote(p.id)?.pos ?? p.pos!;
       const d = dist(pos, me);
-      if (d <= bd && lineOfSight(map, me, pos, closed)) {
+      if (d <= bd && clearDeck(map, me, you.z, pos, p.z ?? 0) && lineOfSight(map, me, pos, closed)) {
         bd = d;
         best = p.id;
       }
@@ -128,7 +128,7 @@ export function computeContext(snap: Snapshot | null, map: CompiledMap, settings
   };
   if (role.canKill && !(snap.hns && snap.t < snap.hns.hideUntil && you.role === 'seeker')) {
     const range = snap.hns ? 1.4 : KILL_RANGE[settings.killDistance];
-    ctx.kill = nearest(range, (id) => !teammate(id));
+    ctx.kill = nearest(range, (id) => !teammate(id), true);
   }
   if (you.hasGun) ctx.shoot = nearest(GUN_RANGE, () => true);
   if (mode.reports) {

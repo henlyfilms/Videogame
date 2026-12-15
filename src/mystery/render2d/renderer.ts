@@ -194,6 +194,9 @@ export class Renderer2D {
   private cam: Vec2 = { x: 0, y: 0 };
   private camInit = false;
   private shake = 0;
+  private actions = new Map<string, { at:number; kind:string; target?:string }>();
+  private falls = new Map<string, { at:number; from:Vec2; bat:boolean }>();
+  private previous = new Map<string, Vec2>();
   private particles: Particle[] = [];
   private pets = new Map<string, Vec2>();
   private trails = new Map<string, { x: number; y: number; t: number }[]>();
@@ -239,6 +242,13 @@ export class Renderer2D {
   fx(ev: MatchEvent, reducedMotion: boolean): void {
     const p = ev.pos;
     if (!p) return;
+    const kind = String(ev.data?.weapon ?? '');
+    if (!reducedMotion && ev.actor && (ev.type==='shot' || (ev.type==='kill' && ['knife','tag'].includes(kind)))) {
+      this.actions.set(ev.actor, {at:performance.now(), kind, target:ev.target});
+    }
+    if (!reducedMotion && ev.type==='kill' && ev.target) {
+      this.falls.set(ev.target, {at:performance.now(), from:this.previous.get(ev.target) ?? p, bat:kind==='bat'});
+    }
     const burst = (n: number, color: string, kind: Particle['kind'], speed = 3, size = 0.12, life = 0.9) => {
       for (let i = 0; i < n; i++) {
         const a = Math.random() * Math.PI * 2;
@@ -256,6 +266,7 @@ export class Renderer2D {
         break;
       }
       case 'shot':
+        if (kind === 'throw' || kind === 'bat') break;
         burst(8, '#fde047', 'spark', 5, 0.08, 0.35);
         burst(4, '#e5e7eb', 'puff', 1, 0.3, 0.8);
         break;
@@ -564,7 +575,29 @@ export class Renderer2D {
     // Entities (y-sorted).
     type Ent = { y: number; draw: () => void };
     const ents: Ent[] = [];
-    for (const b of f.bodies) ents.push({ y: b.pos.y - 0.2, draw: () => drawBody(ctx, b.cosmetics, b.pos.x * s, b.pos.y * s, s / 40, f.t) });
+    this.previous.clear();
+    for (const player of f.players) this.previous.set(player.id, {...player.pos});
+    for (const b of f.bodies) ents.push({ y: b.pos.y - 0.2, draw: () => {
+      const fall = this.falls.get(b.playerId ?? '');
+      const k = fall ? Math.max(0, (t0 - fall.at - (fall.bat ? 85 : 0)) / 540) : 1;
+      if (fall && k < 1) {
+        const x = b.pos.x + (fall.from.x - b.pos.x)*(1-k)**2;
+        const y = b.pos.y + (fall.from.y - b.pos.y)*(1-k)**2;
+        const dir = b.pos.x < fall.from.x ? -1 : 1;
+        ctx.save();
+        ctx.translate(x*s,(y-0.44-Math.sin(k*Math.PI)*(fall.bat?0.58:0.2))*s);
+        ctx.rotate(dir*k*(fall.bat?4.7:1.5));
+        ctx.scale(1,1-0.46*k);
+        ctx.globalAlpha = Math.min(1,(1-k)*5);
+        drawBerry(ctx,b.cosmetics,0,0.44*s,s/40,{time:f.t,moving:false,scared:true,dir});
+        ctx.restore();
+      }
+      if (k > 0.72) {
+        ctx.save(); ctx.globalAlpha = Math.min(1,(k-0.72)/0.28);
+        drawBody(ctx,b.cosmetics,b.pos.x*s,b.pos.y*s,s/40,f.t);
+        ctx.restore();
+      }
+    }});
     for (const bat of f.batteries)
       ents.push({
         y: bat.pos.y,
@@ -615,13 +648,32 @@ export class Renderer2D {
           const lift=(p.z??0)-(p.floor??0)*3.2;
           if (!p.ghost) softShadow(ctx,p.pos.x*s,p.pos.y*s+s*0.02,s*0.42/(1+0.4*lift),s*0.15/(1+0.4*lift),0.38);
           ctx.save();if((p.floor??0)!==level)ctx.globalAlpha*=0.48;ctx.translate(0,-lift*s*0.68);
-          const pose = {
+          const action = this.actions.get(p.id);
+          const attack = action?.kind === 'bat' || action?.kind === 'knife' || action?.kind === 'throw';
+          const progress = Math.min(1,(t0 - (action?.at ?? -9999))/(attack ? 480 : 260));
+          const impulse = Math.sin(Math.PI*progress);
+          if (progress < 1) {
+            const distance = s * impulse * (attack ? 0.26 : -0.14);
+            ctx.translate(Math.cos(p.facing)*distance, Math.sin(p.facing)*distance);
+            const target = f.players.find(q=>q.id === action?.target);
+            if (target && action?.kind === 'taser') {
+              ctx.save(); ctx.strokeStyle='#fff47a';ctx.shadowColor='#75e9ff';ctx.shadowBlur=8;ctx.lineWidth=s*0.05;
+              ctx.beginPath();
+              for(let i=0;i<=12;i++)ctx.lineTo((p.pos.x+(target.pos.x-p.pos.x)*i/12)*s,
+                (p.pos.y-0.63+(target.pos.y-p.pos.y)*i/12+Math.sin(23*i+f.t*35)*0.13)*s);
+              ctx.stroke();ctx.restore();
+            }
+          }
+          const gear = f.gear;
+          const hold = p.ghost ? null : p.hasGun ? (gear?.sheriffWeapon === 'plasma' || gear?.sheriffWeapon === 'taser' ? gear.sheriffWeapon : 'gun')
+            : p.role==='murderer' ? gear?.murdererWeapon==='bat'?'bat':'knife' : p.flashlight!==undefined && f.night ? 'flashlight' : null;
+          const pose: import('../characters/draw2d').BerryPose = {
             time: f.t + hash2(p.id.length, p.id.charCodeAt(1) || 0) * 10,
             moving: p.moving,
             dir,
             emote: p.emote ?? null,
             ghost: p.ghost,
-            hold: p.hasGun ? ('gun' as const) : p.role==='murderer'?('knife' as const):p.flashlight !== undefined && f.night ? ('flashlight' as const) : null,
+            hold, action:impulse, throwing:action?.kind==='throw',
             flashlightOn: !!p.flashlight,
             aimY: Math.sin(p.facing),
             scared: p.scared,
@@ -647,7 +699,16 @@ export class Renderer2D {
         draw: () => {
           ctx.save();
           ctx.translate(pr.pos.x * s, pr.pos.y * s - s * 0.5);
-          ctx.rotate(f.t * 20);
+          ctx.rotate(Math.atan2(pr.dir.y,pr.dir.x));
+          if (!pr.stuck) {
+            ctx.fillStyle=pr.kind==='plasma'?'#6eefff96':'#ffde9460';
+            ctx.beginPath();ctx.moveTo(-s,0);ctx.lineTo(0,-s*0.09);ctx.lineTo(0,s*0.09);ctx.fill();
+          }
+          if (pr.kind==='plasma') {
+            ctx.fillStyle='#adffff';ctx.shadowBlur=14;ctx.shadowColor='#23ffff';
+            ctx.beginPath();ctx.arc(0,0,s*0.14,0,Math.PI*2);ctx.fill();ctx.restore();return;
+          }
+          if (!pr.stuck) ctx.rotate(f.t * 20);
           ctx.fillStyle = '#e5e7eb';
           ctx.fillRect(-s * 0.25, -s * 0.04, s * 0.38, s * 0.08);
           ctx.fillStyle = '#7c2d12';
@@ -704,6 +765,9 @@ export class Renderer2D {
     const button=f.map.emergency, timer=f.emergency;
     if(button&&timer&&inView(button)){
       ctx.save();ctx.translate(button.x*s,(button.y-1)*s);
+      if (timer.remaining) {
+        ctx.shadowColor='#ff3726';ctx.shadowBlur=s*(f.reducedMotion?0.6:0.65+0.36*Math.sin(f.t*10));
+      }
       ctx.fillStyle='#102036';ctx.beginPath();ctx.arc(0,0,s*0.55,0,Math.PI*2);ctx.fill();
       ctx.strokeStyle=timer.remaining?'#ff4343':'#facc15';ctx.lineWidth=s*0.07;
       ctx.beginPath();ctx.arc(0,0,s*0.53,-Math.PI/2,Math.PI*(1.5-2*timer.cooldown/Math.max(1,timer.duration)));ctx.stroke();
@@ -738,10 +802,14 @@ export class Renderer2D {
       const g=ctx.createRadialGradient(this.w/2,this.h/2,0,this.w/2,this.h/2,this.w*0.58);
       g.addColorStop(0,'rgba(160,210,230,0)');g.addColorStop(1,'rgba(167,206,233,'+f.haze*0.48+')');
       ctx.fillStyle=g;ctx.fillRect(0,0,this.w,this.h);
-      if(f.vision?.cone){
-        const c=f.vision.cone;ctx.translate(this.w/2,this.h/2);ctx.rotate(c.dir);
-        ctx.fillStyle='rgba(255,234,166,'+f.haze*0.17+')';
-        ctx.beginPath();ctx.moveTo(0,0);ctx.arc(0,0,c.range*s,-c.halfAngle,c.halfAngle);ctx.fill();
+      // Slow eddies drift independently of the camera. The warm beam below uses the wall-clipped ray polygon.
+      for (let i=0;i<7;i++) {
+        const phase = (f.reducedMotion ? 0 : f.t * 0.095) + i*2.4;
+        const x = this.w*(0.5+0.46*Math.cos(phase)), y=this.h*(0.5+0.47*Math.sin(phase*1.37));
+        const mist=ctx.createRadialGradient(x,y,0,x,y,s*5.2);
+        mist.addColorStop(0,'rgba(179,217,242,'+f.haze*0.15+')');
+        mist.addColorStop(1,'rgba(179,217,242,0)');
+        ctx.fillStyle=mist;ctx.fillRect(x-s*5.2,y-s*5.2,s*10.4,s*10.4);
       }
       ctx.restore();
     }
@@ -1096,7 +1164,9 @@ export class Renderer2D {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       const g = ctx.createRadialGradient(ox, oy, 0, ox, oy, v.cone.range * s);
-      g.addColorStop(0, 'rgba(255,236,170,0.22)');
+      const density = f.haze ?? 0;
+      g.addColorStop(0, 'rgba(255,236,170,'+(0.22+0.25*density)+')');
+      g.addColorStop(0.35,'rgba(255,236,170,'+(0.14+0.22*density)+')');
       g.addColorStop(1, 'rgba(255,236,170,0)');
       ctx.fillStyle = g;
       ctx.beginPath();

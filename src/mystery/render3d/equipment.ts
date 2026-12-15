@@ -81,7 +81,7 @@ export class Hands {
     }
     this.lift=0.18;
   }
-  render(renderer:T.WebGLRenderer,f:FrameData,p:DrawPlayer,aspect:number,yaw:number,dt:number,action:number){
+  render(renderer:T.WebGLRenderer,f:FrameData,p:DrawPlayer,aspect:number,yaw:number,dt:number,action:number,kind?:string){
     if(p.ghost)return;
     const held=equipped(f,p),key=held+'-'+p.cosmetics.color;
     if(key!==this.signature){this.build(p,held);this.signature=key;}
@@ -99,6 +99,12 @@ export class Hands {
     const offset=Math.min(0.29,0.2*aspect);
     this.right.position.set(offset+(rm?0:this.sway)-(melee?0.23*swing:0),-0.235+bob-(rm?0:this.lift),-0.52+(melee?-0.18:0.08)*swing);
     this.right.rotation.set(melee?-swing*1.4:0.34*swing,0.16,melee?swing*1.4:0.04);
+    if (kind==='throw') {
+      this.right.rotation.set(-1.6*swing,0.16,-0.28*swing);
+      this.right.position.y+=0.16*swing;
+    } else if (held==='bat') {
+      this.right.rotation.z += (rm ? 0 : Math.sin(2*Math.PI*action))*1.24;
+    }
     this.left.position.set(-offset,-0.264-bob,-0.49);this.left.rotation.y=-0.3;
     this.flash.position.copy(this.right.position);this.flash.position.z-=0.29;
     this.flash.intensity=held==='flashlight'&&this.on?0.12:!melee&&action>0.82?0.45:0;

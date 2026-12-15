@@ -1,4 +1,4 @@
-import { lab, playground } from './playground';
+import { lab } from './playground';
 import { beamMist, hazeAt } from '../core/haze';
 /**
  * Builds the per-frame render description shared by the 2D and 3D views from
@@ -41,6 +41,7 @@ export function clientVision(snap: Snapshot, settings: Settings): VisionShape {
 }
 
 export function buildFrame(opts: {
+  playground?: boolean;
   map: CompiledMap;
   room: RoomInfo;
   snap: Snapshot | null;
@@ -50,7 +51,7 @@ export function buildFrame(opts: {
   t: number;
   zoom: number;
 }): FrameData {
-  const { map, room, snap, pid, prefs, ctx, t } = opts;
+  const { playground = false, map, room, snap, pid, prefs, ctx, t } = opts;
   const lobby = !snap || room.stage === 'lobby' || room.stage === 'countdown';
   const players: DrawPlayer[] = [];
   const cb = prefs.colorblind !== 'none';
