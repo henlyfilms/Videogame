@@ -183,6 +183,7 @@ describe('combat', () => {
     const e = ctx.map.emergency!;
     place(st, 'p5', e.x + 1, e.y);
     ok(st, ctx, 'p5', { a: 'emergency' });
+    tick(st,ctx,3);
     expect(st.phase).toBe('meeting');
     expect(st.players.p3!.alive).toBe(false);
   });
@@ -202,6 +203,7 @@ describe('meetings and votes', () => {
     const e = r.ctx.map.emergency!;
     place(r.st, 'p3', e.x + 1, e.y);
     ok(r.st, r.ctx, 'p3', { a: 'emergency' });
+    tick(r.st,r.ctx,3);
     expect(r.st.meeting!.stage).toBe('vote');
     return r;
   }

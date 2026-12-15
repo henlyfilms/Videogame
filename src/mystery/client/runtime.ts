@@ -182,7 +182,7 @@ export class Runtime {
     if (this.mode === 'lobby') return true;
     const s = this.snap;
     if (!s || s.phase !== 'play') return false;
-    if (s.you.inVent) return false;
+    if (s.you.inVent || s.you.stunned>0 || s.you.emergencyIn>0) return false;
     if (s.hns && s.you.role === 'seeker' && s.t < s.hns.hideUntil) return false;
     return true;
   }

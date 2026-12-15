@@ -84,7 +84,7 @@ export function computeContext(snap: Snapshot | null, map: CompiledMap, settings
   if (you.alive) {
     for (const st of map.def.stations) {
       const k = st.kind;
-      if (k === 'emergency' && mode.meetings) add({ kind: 'emergency', id: st.id, station: k, label: 'Emergency meeting', pos: st });
+      if (k === 'emergency' && mode.meetings) add({ kind: 'emergency', id: st.id, station: k, label: you.emergencyCooldown>0?'Emergency · '+Math.ceil(you.emergencyCooldown)+'s':'Emergency meeting', pos: st });
       else if ((k === 'admin' || k === 'cams' || k === 'vitals' || k === 'doorlog') && mode.id !== 'hideseek') add({ kind: 'facility', id: st.id, station: k, label: FACILITY_LABEL[k] ?? k, pos: st });
       else if ((k === 'lightsPanel' && sab === 'lights') || (k === 'commsPanel' && sab === 'comms')) add({ kind: 'fix', id: st.id, station: k, label: k === 'lightsPanel' ? 'Fix lights' : 'Fix comms', pos: st });
       else if (((k === 'meltdownA' || k === 'meltdownB') && sab === 'meltdown') || ((k === 'pressureA' || k === 'pressureB') && sab === 'pressure'))

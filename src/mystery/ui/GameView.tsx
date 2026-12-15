@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { FrameData } from '../render2d/renderer';
 import { Renderer2D } from '../render2d/renderer';
 import type { MatchEvent, Vec2, ViewMode } from '../core/types';
-import { doPing, input, refreshContext } from '../client/controls';
+import { doAction, doPing, input, refreshContext } from '../client/controls';
 import { buildFrame } from '../client/frame';
 import { runtime } from '../client/runtime';
 import { useMystery } from '../client/store';
@@ -162,7 +162,16 @@ export function GameView({ view, onRenderer }: { view: ViewMode; onRenderer?: (r
   }, [use3d, view, onRenderer]);
 
   return (
-    <div ref={wrap} style={{ position: 'absolute', inset: 0, touchAction: 'none' }}>
+    <div ref={wrap} onContextMenu={e=>e.preventDefault()} onPointerDown={e=>{
+      if(e.pointerType!=='mouse'||e.button===1)return;
+      const st=useMystery.getState(),you=st.snap?.you;
+      if(!you?.alive||st.taskStation||st.snap?.phase!=='play')return;
+      if(e.button===2){
+        if(you.role==='murderer'&&st.room?.settings.murdererWeapon==='dual')st.act({a:'throw',dir:runtime.local.facing});
+        else if(st.room?.settings.mode==='lightsout')doAction('flashlight');
+      }else if(you.hasGun)doAction('shoot');
+      else if(you.team==='murderers')doAction('kill');
+    }} style={{ position: 'absolute', inset: 0, touchAction: 'none' }}>
       <canvas key={use3d ? '3d' : '2d'} ref={canvasRef} style={{ width: '100%', height: '100%', display: 'block' }} aria-label="Game view" />
     </div>
   );

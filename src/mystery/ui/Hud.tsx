@@ -240,7 +240,7 @@ export function Hud({ snap, settings }: { snap: Snapshot; settings: Settings }) 
     actions.push({ id: 'use', icon: ctx.use?.kind === 'emergency' ? 'siren' : 'use', label: useLabel.length > 12 ? 'Use' : useLabel, onClick: doUse, disabled: !ctx.use, tone: 'yellow', hotkey: 'use', ready: !!ctx.use, prio: 3 });
     if (mode.reports && you.alive) actions.push({ id: 'report', icon: ctx.inspect ? 'magnifier' : 'megaphone', label: ctx.inspect ? 'Inspect' : 'Report', onClick: () => doAction('report'), disabled: !ctx.report && !ctx.inspect, tone: 'red', hotkey: 'report', ready: !!ctx.report || !!ctx.inspect, prio: 6 });
     if (role.canKill && you.alive) {
-      const killLabel = you.role === 'poisoner' ? 'Poison' : you.role === 'seeker' ? 'Tag' : ctx.kill || !settings.knifeThrow || you.role !== 'murderer' ? 'Kill' : 'Throw';
+      const killLabel = you.role === 'poisoner' ? 'Poison' : you.role === 'seeker' ? 'Tag' : settings.murdererWeapon==='bat'?'Swing':settings.murdererWeapon==='throw'?'Throw':ctx.kill || !settings.knifeThrow || you.role !== 'murderer' ? 'Kill' : 'Throw';
       actions.push({ id: 'kill', icon: you.role === 'poisoner' ? 'vial' : you.role === 'seeker' ? 'crosshair' : 'knife', label: killLabel, onClick: () => doAction('kill'), disabled: !ctx.kill && !(you.role === 'murderer' && settings.knifeThrow), cd: you.killCd, cdMax: settings.killCooldown, tone: 'red', hotkey: 'kill', ready: !!ctx.kill, prio: 5 });
     }
     if (you.hasGun && you.alive) actions.push({ id: 'shoot', icon: 'gun', label: 'Shoot', onClick: () => doAction('shoot'), disabled: !ctx.shoot, cd: you.gunCd, cdMax: settings.gunCooldown, tone: 'gold', ready: !!ctx.shoot, prio: 5 });
@@ -316,12 +316,17 @@ export function Hud({ snap, settings }: { snap: Snapshot; settings: Settings }) 
   const sabSticky = useSticky(sabActive && sabActive !== 'doors' ? sabActive : null);
   const sabName = (k: SabotageId | null) => (k === 'lights' ? 'Lights out' : k === 'comms' ? 'Comms down' : k === 'meltdown' ? map.def.criticalNames.meltdown : k === 'pressure' ? map.def.criticalNames.pressure : '');
   const canTalk = (you.alive ? settings.proximityChat : settings.ghostChat) && (settings.chat || settings.quickChat);
+  const countdown=Math.ceil(you.emergencyIn);
+  useEffect(()=>{if(countdown>0)sfx.play('emergency');},[countdown]);
   const playChat = chat.filter((c) => c.t >= 0).slice(-6);
   const miniW = coarse ? Math.min(140, vp.w * 0.34) : vp.w < 900 ? 220 : 280;
   const miniH = Math.round(miniW * 0.66);
 
   return (
     <div className="mmh" data-team={you.team} data-ghost={isGhost}>
+      {countdown>0&&<div role="alert" style={{position:'absolute',top:'37%',width:'100%',textAlign:'center',font:'bold clamp(24px,4vw,62px) Oswald',color:'#fff0aa',background:'#a82021dd',padding:'12px 0'}}>EMERGENCY MEETING IN {countdown}</div>}
+      {you.stunned>0&&<div className="mmh-notice warn">Stunned · {Math.ceil(you.stunned)}</div>}
+      {coarse&&you.alive&&<button className="mm-btn mm-pill" style={{position:'absolute',bottom:'12%',left:'44%',pointerEvents:'auto'}} onClick={()=>doAction('jump')}>Jump</button>}
       {coarse && snap.phase === 'play' && !taskStation && (
         <div style={{ pointerEvents: 'auto' }}>
           <Joystick />

@@ -414,7 +414,7 @@ function tryShield(st: MatchState, attacker: PlayerState, target: PlayerState): 
 }
 
 function canAct(st: MatchState, p: PlayerState): boolean {
-  return st.phase === 'play' && p.alive && !p.inVent;
+  return st.phase === 'play' && p.alive && !p.inVent && st.t>=p.stunnedUntil && !st.siren;
 }
 
 function frozenSeeker(st: MatchState, p: PlayerState): boolean {
@@ -425,12 +425,13 @@ function frozenSeeker(st: MatchState, p: PlayerState): boolean {
 // Meetings
 
 function startMeeting(st: MatchState, ctx: MatchCtx, caller: PlayerState, bodyId: string | null): void {
+  delete st.siren;
   const s = ctx.settings;
   const body = bodyId ? st.bodies.find((b) => b.id === bodyId) : null;
   // Poison resolves as the meeting begins.
   for (const p of Object.values(st.players)) {
     if (p.alive && p.poisonedAt !== null) killPlayer(st, ctx, p, 'poison', p.poisonedBy, false);
-    p.ping = null;
+    p.ping = null; delete p.swing; p.stunnedUntil=0;
   }
   st.phase = 'meeting';
   st.meetingsHeld++;
@@ -614,12 +615,41 @@ function nextStation(p: PlayerState, stationId: string) {
 // ---------------------------------------------------------------------------
 // Actions
 
+function resolveShot(st:MatchState,ctx:MatchCtx,p:PlayerState,t:PlayerState) {
+  const s=ctx.settings;
+      if (tryShield(st, p, t)) return OK;
+      if (s.sheriffWeapon==='taser' && s.taserMode==='stun') {
+        t.stunnedUntil=st.t+2; t.moveBudget=0; t.moving=false; delete t.swing;
+        return OK;
+      }
+      if (t.team === 'murderers') {
+        p.stats.shotsHit++;
+        killPlayer(st, ctx, t, 'gun', p.id);
+        emit(st, { t: st.t, type: 'kill', actor: p.id, target: t.id, pos: { ...t.pos }, data: { weapon: s.sheriffWeapon } });
+      } else {
+        emit(st, { t: st.t, type: 'misfire', actor: p.id, target: t.id, pos: { ...p.pos }, data: { rule: s.misfire } });
+        if (s.misfire === 'loseGun') {
+          p.hasGun = false;
+        } else {
+          if (s.misfire === 'bothDie') {
+            killPlayer(st, ctx, t, 'gun', p.id);
+            emit(st, { t: st.t, type: 'kill', actor: p.id, target: t.id, pos: { ...t.pos }, data: { weapon: s.sheriffWeapon } });
+          }
+          // Misfire: the gun is lost with the shooter (no drop).
+          p.hasGun = false;
+          killPlayer(st, ctx, p, 'misfire', null);
+        }
+      }
+  return OK;
+}
+
 export function applyAction(st: MatchState, ctx: MatchCtx, pid: string, act: Action): ActionResult {
   const p = st.players[pid];
   if (!p) return no('unknown player');
   const s = ctx.settings;
   const mode = MODES[st.modeId];
   if (st.phase === 'ended') return no('match over');
+  if((st.siren || p.stunnedUntil>st.t) && act.a!=='chat' && act.a!=='move') return no('waiting');
   switch (act.a) {
     case 'jump':
       if (!canAct(st,p) || frozenSeeker(st,p)) return no('cannot jump');
@@ -630,7 +660,7 @@ export function applyAction(st: MatchState, ctx: MatchCtx, pid: string, act: Act
       if (act.seq <= p.inputSeq && p.inputSeq - act.seq < 1e6) return no('stale');
       p.inputSeq = act.seq;
       p.facing = act.facing;
-      if (st.phase !== 'play' || p.inVent || frozenSeeker(st, p)) {
+      if (st.phase !== 'play' || st.siren || p.stunnedUntil>st.t || p.inVent || frozenSeeker(st, p)) {
         p.moving = false;
         if (dist(act, p.pos) > 0.05) p.corrected = act.seq;
         return OK;
@@ -700,6 +730,7 @@ export function applyAction(st: MatchState, ctx: MatchCtx, pid: string, act: Act
     case 'kill': {
       if (!canAct(st, p)) return no('cannot act');
       const role = ROLES[p.role];
+      if (p.role==='murderer' && s.murdererWeapon==='throw') return no('throw only');
       if (!role.canKill || p.role === 'poisoner') return no('cannot kill');
       if (frozenSeeker(st, p)) return no('still counting');
       if (p.killCd > 0) return no('cooldown');
@@ -707,9 +738,14 @@ export function applyAction(st: MatchState, ctx: MatchCtx, pid: string, act: Act
       if (!t || !t.alive || t.id === p.id || t.inVent) return no('bad target');
       if (t.team === 'murderers') return no('teammate');
       const range = st.hns ? 1.4 : KILL_RANGE[s.killDistance];
-      if (dist(p.pos, t.pos) > range) return no('out of range');
+      if (Math.abs(p.z-t.z)>1.5 || dist(p.pos, t.pos) > range) return no('out of range');
       if (!lineOfSight(ctx.map, p.pos, t.pos, closedDoors(st))) return no('no line of sight');
       p.killCd = p.role === 'seeker' ? SEEKER_COOLDOWN : s.killCooldown;
+      if(p.role==='murderer' && s.murdererWeapon==='bat') {
+        p.swing={target:t.id,at:st.t+0.32};
+        emit(st,{t:st.t,type:'shot',actor:p.id,target:t.id,pos:{...p.pos},data:{weapon:'bat'}});
+        return OK;
+      }
       if (tryShield(st, p, t)) return OK;
       killPlayer(st, ctx, t, st.hns ? 'seeker' : 'knife', p.id, !st.hns);
       p.stats.kills++;
@@ -722,12 +758,12 @@ export function applyAction(st: MatchState, ctx: MatchCtx, pid: string, act: Act
     }
     case 'throw': {
       if (!canAct(st, p)) return no('cannot act');
-      if (p.role !== 'murderer' || !s.knifeThrow) return no('cannot throw');
+      if (p.role !== 'murderer' || !['throw','dual'].includes(s.murdererWeapon)) return no('cannot throw');
       if (p.killCd > 0) return no('cooldown');
       if (!Number.isFinite(act.dir)) return no('bad dir');
       p.killCd = s.killCooldown;
       st.projectiles.push({
-        id: nid(st, 'k'),
+        id: nid(st, 'k'),kind:'throw',z:p.z,
         ownerId: p.id,
         pos: { x: p.pos.x + Math.cos(act.dir) * 0.5, y: p.pos.y + Math.sin(act.dir) * 0.5 },
         dir: { x: Math.cos(act.dir), y: Math.sin(act.dir) },
@@ -746,26 +782,11 @@ export function applyAction(st: MatchState, ctx: MatchCtx, pid: string, act: Act
       if (!lineOfSight(ctx.map, p.pos, t.pos, closedDoors(st))) return no('no line of sight');
       p.gunCd = s.gunCooldown;
       p.stats.shots++;
-      emit(st, { t: st.t, type: 'shot', actor: p.id, target: t.id, pos: { ...p.pos }, data: { weapon: 'gun', dir: Math.atan2(t.pos.y - p.pos.y, t.pos.x - p.pos.x) } });
-      if (tryShield(st, p, t)) return OK;
-      if (t.team === 'murderers') {
-        p.stats.shotsHit++;
-        killPlayer(st, ctx, t, 'gun', p.id);
-        emit(st, { t: st.t, type: 'kill', actor: p.id, target: t.id, pos: { ...t.pos }, data: { weapon: 'gun' } });
-      } else {
-        emit(st, { t: st.t, type: 'misfire', actor: p.id, target: t.id, pos: { ...p.pos }, data: { rule: s.misfire } });
-        if (s.misfire === 'loseGun') {
-          p.hasGun = false;
-        } else {
-          if (s.misfire === 'bothDie') {
-            killPlayer(st, ctx, t, 'gun', p.id);
-            emit(st, { t: st.t, type: 'kill', actor: p.id, target: t.id, pos: { ...t.pos }, data: { weapon: 'gun' } });
-          }
-          // Misfire: the gun is lost with the shooter (no drop).
-          p.hasGun = false;
-          killPlayer(st, ctx, p, 'misfire', null);
-        }
-      }
+      const dir = Math.atan2(t.pos.y-p.pos.y,t.pos.x-p.pos.x);
+      emit(st,{t:st.t,type:'shot',actor:p.id,target:t.id,pos:{...p.pos},data:{weapon:s.sheriffWeapon,dir}});
+      if(s.sheriffWeapon==='plasma') {
+        st.projectiles.push({id:nid(st,'plasma'),kind:'plasma',ownerId:p.id,pos:{...p.pos},dir:{x:Math.cos(dir),y:Math.sin(dir)},travelled:0,z:p.z});
+      } else return resolveShot(st,ctx,p,t);
       return OK;
     }
     case 'poison': {
@@ -802,7 +823,7 @@ export function applyAction(st: MatchState, ctx: MatchCtx, pid: string, act: Act
       if (!nearestStationOfKind(ctx, p, 'emergency', INTERACT_RANGE * 1.4)) return no('too far');
       p.emergencyLeft--;
       p.stats.meetingsCalled++;
-      startMeeting(st, ctx, p, null);
+      st.siren={caller:p.id,ends:st.t+3};
       return OK;
     }
     case 'vent.enter': {
@@ -1129,6 +1150,7 @@ export function tick(st: MatchState, ctx: MatchCtx, dt: number): void {
   if (st.phase === 'intro') {
     if (st.t >= st.phaseEnds) {
       st.phase = 'play';
+      st.emergencyReadyAt=st.t+s.emergencyCooldown;
       st.phaseEnds = 0;
       if (st.hns) st.hns.hideUntil = st.t + s.hnsHideTime;
     }
@@ -1159,6 +1181,14 @@ export function tick(st: MatchState, ctx: MatchCtx, dt: number): void {
     }
     return;
   }
+  if(st.siren) {
+    if(st.t>=st.siren.ends) {
+      const caller=st.players[st.siren.caller];
+      delete st.siren;
+      if(caller) startMeeting(st,ctx,caller,null);
+    }
+    return;
+  }
   // --- play ---
   const sab = st.sabotage;
   sab.cooldown = Math.max(0, sab.cooldown - dt);
@@ -1183,6 +1213,14 @@ export function tick(st: MatchState, ctx: MatchCtx, dt: number): void {
     if (p.emote && st.t - p.emote.at > 4) p.emote = null;
     if (p.ping && (st.t - p.pingAt > PING_TTL || st.phase !== 'play')) p.ping = null;
     if (!p.alive) continue;
+    if(p.swing && st.t>=p.swing.at){
+      const target=st.players[p.swing.target];
+      delete p.swing;
+      if(target?.alive && !target.inVent && Math.abs(p.z-target.z)<1.5 && dist(p.pos,target.pos)<=KILL_RANGE[s.killDistance]+0.35 && lineOfSight(ctx.map,p.pos,target.pos,closedDoors(st)) && !tryShield(st,p,target)){
+        killPlayer(st,ctx,target,'knife',p.id);p.stats.kills++;
+        emit(st,{t:st.t,type:'kill',actor:p.id,target:target.id,pos:{...target.pos},data:{weapon:'bat'}});
+      }
+    }
     // Poison.
     if (p.poisonedAt !== null && st.t - p.poisonedAt >= s.poisonDelay) {
       const by = p.poisonedBy;
@@ -1194,7 +1232,8 @@ export function tick(st: MatchState, ctx: MatchCtx, dt: number): void {
     // Flashlight battery.
     if (lights && p.team !== 'murderers') {
       const nearRecharge = ctx.map.def.stations.some((x) => x.kind === 'recharge' && dist(x, p.pos) <= 2.2);
-      if (nearRecharge) p.battery = Math.min(1, p.battery + s.rechargeRate * dt);
+      if(s.unlimitedBattery)p.battery=1;
+      else if (nearRecharge) p.battery = Math.min(1, p.battery + s.rechargeRate * dt);
       else if (p.flashlightOn && st.t >= p.blackoutUntil) p.battery = Math.max(0, p.battery - dt / s.batterySeconds);
     }
     // Door log sensors + heat.
@@ -1218,7 +1257,11 @@ export function tick(st: MatchState, ctx: MatchCtx, dt: number): void {
   // Projectiles.
   const closed = closedDoors(st);
   for (const pr of [...st.projectiles]) {
-    const step = THROW_SPEED * dt;
+    if(pr.stuckUntil){
+      if(st.t>=pr.stuckUntil)st.projectiles.splice(st.projectiles.indexOf(pr),1);
+      continue;
+    }
+    const step = (pr.kind==='plasma'?32:THROW_SPEED)*dt;
     const steps = Math.ceil(step / 0.25);
     let hit = false;
     for (let i = 0; i < steps && !hit; i++) {
@@ -1228,14 +1271,18 @@ export function tick(st: MatchState, ctx: MatchCtx, dt: number): void {
       const tx = Math.floor(pr.pos.x);
       const ty = Math.floor(pr.pos.y);
       if (tx < 0 || ty < 0 || tx >= ctx.map.w || ty >= ctx.map.h || ctx.map.opaque[ty * ctx.map.w + tx] || closed.has(ctx.map.doorAt.get(ty * ctx.map.w + tx) ?? '')) {
-        hit = true;
+        if(pr.kind!=='plasma'){
+          pr.pos.x-=pr.dir.x*step/steps;pr.pos.y-=pr.dir.y*step/steps;
+          pr.stuckUntil=st.t+1.5;
+        }else hit=true;
         break;
       }
       for (const o of Object.values(st.players)) {
-        if (!o.alive || o.inVent || o.id === pr.ownerId || o.team === 'murderers') continue;
+        if (!o.alive || o.inVent || o.id === pr.ownerId || (pr.kind!=='plasma' && (o.team==='murderers'||Math.abs(o.z-(pr.z??0))>1.4))) continue;
         if (dist(o.pos, pr.pos) < 0.5) {
           const owner = st.players[pr.ownerId];
           hit = true;
+          if(owner && pr.kind==='plasma'){resolveShot(st,ctx,owner,o);break;}
           if (owner && tryShield(st, owner, o)) break;
           killPlayer(st, ctx, o, 'thrown', pr.ownerId);
           if (owner) owner.stats.kills++;

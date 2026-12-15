@@ -115,6 +115,7 @@ export function doAction(a: InputAction): void {
     case 'kill':
       if (!snap) return;
       if (snap.you.role === 'poisoner' && c.kill) return st.act({ a: 'poison', target: c.kill });
+      if (snap.you.role==='murderer' && st.room?.settings.murdererWeapon==='throw') return st.act({a:'throw',dir:runtime.local.facing});
       if (c.kill) return st.act({ a: 'kill', target: c.kill });
       if (snap.you.role === 'murderer' && st.room?.settings.knifeThrow && snap.you.killCd <= 0) return st.act({ a: 'throw', dir: runtime.local.facing });
       return;

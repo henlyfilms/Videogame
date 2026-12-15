@@ -50,7 +50,7 @@ export interface FrameData {
   focus: Vec2;
   players: DrawPlayer[];
   bodies: { id: string; cosmetics: Cosmetics; pos: Vec2 }[];
-  projectiles: { id: string; pos: Vec2; dir: Vec2 }[];
+  projectiles: { id: string; pos: Vec2; dir: Vec2; kind?:'plasma'|'throw'; stuck?:boolean; z?:number }[];
   gunDrop: Vec2 | null;
   batteries: { id: string; pos: Vec2 }[];
   closedDoors: ReadonlySet<string>;

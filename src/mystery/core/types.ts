@@ -169,6 +169,9 @@ export interface Body {
 }
 
 export interface Projectile {
+  kind?: 'throw'|'plasma';
+  z?: number;
+  stuckUntil?: number;
   id: string;
   ownerId: string;
   pos: Vec2;
@@ -238,6 +241,7 @@ export interface Elevation {
 }
 export interface PlayerState extends Elevation {
   stunnedUntil: number;
+  swing?: {target:string;at:number};
   id: string;
   name: string;
   kind: PlayerKind;

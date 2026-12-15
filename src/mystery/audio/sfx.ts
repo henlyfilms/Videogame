@@ -367,6 +367,10 @@ class Sfx {
         engine.noiseHit(out, t + 0.1, 0.4, 0.2, 2000, 'bandpass', 0.8, 0.3, 200);
         this.caption('Power cut — flashlights die');
         break;
+      case 'emergency':
+        engine.tone(out, 530, t, 0.34, 0.2, 'triangle', 820);
+        engine.tone(out, 810, t+0.33, 0.36, 0.17, 'triangle', 490);
+        break;
       case 'flashlight.on':
         engine.noiseHit(out, t, 0.025, 0.4, 3500, 'bandpass', 2);
         engine.tone(out, 4000, t + 0.01, 0.15, 0.02, 'sine');
@@ -717,6 +721,7 @@ class Sfx {
         const crit = b.sabotage.active === 'meltdown' || b.sabotage.active === 'pressure';
         if (crit && b.phase === 'play') this.startAlarm();
         else this.stopAlarm();
+        if (!a.you.grounded && b.you.grounded && b.you.landed) this.footstep('wood',1.25);
         if (a.you.flashlightOn !== b.you.flashlightOn) this.play(b.you.flashlightOn ? 'flashlight.on' : 'flashlight.off');
         if (b.you.battery > a.you.battery + 0.3) this.play('pickup');
         if (b.you.inVent !== a.you.inVent && b.you.inVent && a.you.inVent) this.play('vent');

@@ -83,6 +83,7 @@ describe('pings', () => {
     const btn = ctx.map.def.stations.find((s) => s.kind === 'emergency')!;
     place(st, 'p2', { x: btn.x + 0.5, y: btn.y + 0.5 });
     expect(applyAction(st, ctx, 'p2', { a: 'emergency' }).ok).toBe(true);
+    tick(st,ctx,3);
     expect(st.phase).toBe('meeting');
     expect(st.players.p1!.ping).toBeNull();
   });
