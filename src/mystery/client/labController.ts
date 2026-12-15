@@ -34,7 +34,7 @@ function resetTargets(r:Room,p:PlayerState){
   for (const id of st.order.filter(id=>id!==p.id)){
     const dummy=st.players[id]!;
     const a=heading+[0,0.78,-0.78][anchors.size]!;
-    const range=anchors.size?2.6:1.12;
+    const range=anchors.size?2.6:p.role==='murderer'?1.25:3.2;
     const pt=moveCircle(m,p.pos,Math.cos(a)*range,Math.sin(a)*range,undefined,undefined,p.z);
     place(dummy,pt,p.floor);
     dummy.role=p.role==='sheriff'?'murderer':st.hns?'hider':'crewmate';
@@ -67,7 +67,8 @@ export const updateLab:PanelProps['update']=patch=>{
   const r=localPractice();
   if(!r?.match||!r.ctx)return;
   const p=r.match.players[r.hostId]!;
-  if(patch.view)useMystery.setState({matchView:patch.view});
+  // Reflect controlled inputs synchronously, including between server snapshots.
+  useMystery.setState({room:r.info(),matchView:lab.view});
   if(patch.floor!==undefined){
     const l=r.ctx.map.def.deck!.links[0]!;
     place(p,lab.floor?l.top:l.bottom,lab.floor);
