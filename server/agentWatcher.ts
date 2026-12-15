@@ -74,7 +74,7 @@ type Candidate = { path: string; provider: Provider; stat: Stats };
 type Tail = { agent: Session; offset: number; pending: string; decoder: StringDecoder; ino: number };
 export async function tail(candidate: Candidate, previous?: Tail): Promise<Tail> {
   const { stat, path, provider } = candidate;
-  const id = provider === 'gemini' ? basename(dirname(dirname(dirname(path)))) : basename(path, '.jsonl').replace(/^rollout-.{19}-/, '');
+  const id = provider === 'gemini' && basename(path)==='transcript.jsonl' ? basename(dirname(dirname(dirname(path)))) : basename(path, '.jsonl').replace(/^rollout-.{19}-/, '');
   const reset = !previous || previous.ino !== stat.ino || stat.size < previous.offset;
   const state: Tail = reset ? {
     offset: 0, pending: '', decoder: new StringDecoder(), ino: stat.ino,
@@ -108,16 +108,63 @@ export async function tail(candidate: Candidate, previous?: Tail): Promise<Tail>
   } finally { await file.close(); }
 }
 
-async function recent(root: string, provider: Provider, depth: number, result: Candidate[]) {
+async function recent(root: string, provider: Provider, depth: number, result: Candidate[], cli=false) {
   const entries = await readdir(root, { withFileTypes: true }).catch(() => []);
   for (const e of entries) {
     const path = join(root, e.name);
-    if (e.isDirectory() && depth && (provider !== 'gemini' || depth === 3 || ['logs', '.system_generated'].includes(e.name))) {
-      await recent(path, provider, depth - 1, result);
-    } else if (e.isFile() && (provider === 'gemini' ? e.name === 'transcript.jsonl' : e.name.endsWith('.jsonl'))) {
+    if (e.isDirectory() && depth && (provider !== 'gemini' || cli || depth === 3 || ['logs', '.system_generated'].includes(e.name))) {
+      await recent(path, provider, depth - 1, result,cli);
+    } else if (e.isFile() && (provider === 'gemini' && !cli ? e.name === 'transcript.jsonl' : e.name.endsWith('.jsonl'))) {
       const stat = await lstat(path).catch(() => null);
       if (stat?.isFile() && Date.now() - stat.mtimeMs <= DAY) result.push({ path, provider, stat });
     }
+  }
+}
+
+// Optional, bounded title lookup. Indexes never create sessions and we never
+// open a writer, read message bodies, or make a copy of a private database.
+async function supplement(home:string,agents:Session[]) {
+  if(!agents.length)return;
+  const codex=agents.filter(a=>a.provider==='codex');
+  const gemini=agents.filter(a=>a.provider==='gemini');
+  const state=join(home,'.codex/.codex-global-state.json');
+  if(codex.length)try{
+    const stat=await lstat(state);
+    if(stat.isFile()&&stat.size<2_000_000){
+      const titles=JSON.parse(await readFile(state,'utf8'))?.['thread-titles']?.titles;
+      for(const a of codex)if(a.name.startsWith('Session '))assignName(a,titles?.[a.sessionId]);
+    }
+  }catch{/* no optional JSON index */}
+  const presence=join(home,'.gemini/antigravity/presence');
+  for(const a of gemini)if(/^[\w-]{1,100}$/.test(a.sessionId)){
+    const heartbeat=await lstat(join(presence,a.sessionId+'.json')).catch(()=>null);
+    if(heartbeat?.isFile())a.lastActiveAt=Math.max(a.lastActiveAt,heartbeat.mtimeMs);
+  }
+  for(const [path,group] of [
+    [join(home,'.codex/.codex-global-state.sqlite'),codex],
+    [join(home,'.gemini/antigravity/conversation_summaries.db'),gemini],
+  ] as const){
+    const ids=new Map(group.filter(a=>a.name.startsWith('Session ')).map(a=>[a.sessionId,a]));
+    if(!ids.size)continue;
+    try{
+      if(!(await lstat(path)).isFile())continue;
+      const {DatabaseSync}=await import('node:sqlite');
+      const db=new DatabaseSync(path,{readOnly:true});
+      try{
+        db.exec('PRAGMA query_only = ON; PRAGMA busy_timeout = 0; PRAGMA trusted_schema = OFF');
+        for(const table of ['threads','conversations','conversation_summaries','summaries']){
+          const columns=db.prepare('SELECT name FROM pragma_table_info(?)').all(table).map(c=>c.name);
+          const id=['id','thread_id','conversation_id','session_id'].find(k=>columns.includes(k));
+          const title=['title','display_name','name'].find(k=>columns.includes(k));
+          if(!id||!title)continue;
+          const stmt=db.prepare('SELECT '+id+' AS id, substr('+title+',1,120) AS title FROM '+table+' WHERE '+id+' IN ('+Array(ids.size).fill('?').join(',')+') LIMIT 96');
+          for(const row of stmt.all(...ids.keys())){
+            const a=ids.get(String(row.id));
+            if(a)assignName(a,row.title);
+          }
+        }
+      }finally{db.close();}
+    }catch{/* Locked, missing, unsupported schema or runtime. JSONL still works. */}
   }
 }
 
@@ -134,11 +181,13 @@ export function createWatcher(home = homedir()) {
     running = true;
     try {
       const files: Candidate[] = [];
-      if (round++ % 10 === 0) {
+      const discover=round++ % 10 === 0;
+      if(discover) {
         await Promise.all([
           recent(join(home, '.claude/projects'), 'claude', 1, files),
           recent(join(home, '.codex/sessions'), 'codex', 5, files),
           recent(join(home, '.codex/archived_sessions'), 'codex', 5, files),
+          recent(join(home, '.gemini/antigravity-cli'), 'gemini', 3, files,true),
           recent(join(home, '.gemini/antigravity/brain'), 'gemini', 3, files),
         ]);
         for (const [provider, path] of [['codex', '.codex/config.toml'], ['claude', '.claude/settings.json']] as const) {
@@ -164,6 +213,11 @@ export function createWatcher(home = homedir()) {
         live.add(file.path);
       }
       for (const path of states.keys()) if (!live.has(path)) states.delete(path);
+      if(discover) {
+        const agents=[...states.values()].map(s=>s.agent);
+        await supplement(home,agents);
+        for(const a of agents)a.status=statusAt(a.lastActiveAt,Date.now());
+      }
       const payload = JSON.stringify([...states.values()].map(s => s.agent));
       if (payload !== last) {
         last = payload;

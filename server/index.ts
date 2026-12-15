@@ -118,7 +118,7 @@ export function startServer(port = PORT, host = HOST) {
     const path = req.url?.split('?')[0];
     if (process.env.SERVER_MODE !== 'public-mystery' && local && path === '/hq-agents') {
       const loopback = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress ?? '');
-      const host = /^(localhost|127[.]0[.]0[.]1|\\[::1\\])(:\\d+)?$/i;
+      const host = /^(localhost|127[.]0[.]0[.]1|\[::1\])(:\d+)?$/i;
       if (!loopback || !host.test(req.headers.host ?? '') || !req.headers.origin ||
           !host.test(new URL(req.headers.origin).host) || req.headers['x-forwarded-for']) return void socket.destroy();
       local.handleUpgrade(req, socket, head, ws => {
