@@ -183,7 +183,7 @@ export function mountOffice(host: HTMLDivElement, initial: OfficeState, select:(
       }
     } else {
       target.lerp(center,reduced?1:1-Math.exp(-dt*7));
-      const r=Math.max(26,41/camera.aspect)*zoom;
+      const r=Math.max(27,45/camera.aspect)*zoom;
       aim.copy(target);
       eye.set(Math.sin(yaw)*Math.cos(tilt),Math.sin(tilt),Math.cos(yaw)*Math.cos(tilt)).multiplyScalar(r).add(target);
     }

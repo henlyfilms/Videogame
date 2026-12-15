@@ -36,24 +36,24 @@ export function lodge(scene: T.Scene) {
   const lumber = '#643a32', oak = '#ad6744', edge = '#d9a766', gold = '#ffc662';
   const jewel = ['#ff5252','#ffce68','#65ffd7','#ff879b','#ffe99f'];
   scene.background = new T.Color('#223758');
-  scene.fog = new T.FogExp2('#526792',0.009);
-  scene.add(new T.HemisphereLight('#ffeaca','#b38db6',1.65));
-  const sun = new T.DirectionalLight('#ffe2be',2.15);
+  scene.fog = new T.FogExp2('#526792',0.012);
+  scene.add(new T.HemisphereLight('#ffeaca','#b38db6',1.32));
+  const sun = new T.DirectionalLight('#ffe2be',1.9);
   sun.position.set(8,19,7);
   sun.castShadow=true;
   Object.assign(sun.shadow.camera,{left:-17,right:17,top:17,bottom:-17});
   sun.shadow.mapSize.set(1024,1024); sun.shadow.normalBias=0.035;
   scene.add(sun);
   const snow = group(root);
-  box(snow,'#92aaca',0,-0.85,0,96,1,96);
+  box(snow,'#394c78',0,-0.85,0,96,1,96);
   for(let i=0;i<60;i++) {
-    const a=i*2.4, r=16+((i*11)%15);
+    const a=i*2.4, r=20+((i*11)%15);
     const x=Math.sin(a)*r,z=Math.cos(a)*r,h=2+(i*17%7);
-    ball(snow,'#d0e4ff',x,-0.45,z,2.8).scale.set(1.4,0.42,1.15);
+    ball(snow,'#667cab',x,-0.45,z,2.8).scale.set(1.4,0.42,1.15);
     for(let j=0;j<3;j++) {
       const y=h*(0.27+j*0.22), radius=h*(0.33-j*0.067);
       cyl(snow,'#23525a',x,y,z,radius,h*0.52,0.03);
-      cyl(snow,'#accbe3',x,y+0.36,z,radius*0.91,h*0.47,0.04);
+      cyl(snow,'#718abc',x,y+0.36,z,radius*0.91,h*0.47,0.04);
     }
   }
   for (const x of [-11,-4,4,11]) {

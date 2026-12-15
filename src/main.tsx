@@ -1,6 +1,7 @@
+import './base.css';
 import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
-const App = import.meta.env.VITE_APP_MODE === 'public-mystery' ? null : lazy(() => import('./ui/App').then(m => ({ default: m.App })));
+const App = import.meta.env.VITE_APP_MODE === 'public-mystery' ? null : lazy(() => import('./office/Office').then(m => ({ default: m.App })));
 
 const MysteryApp = lazy(() => import('./mystery/ui/MysteryApp'));
 
