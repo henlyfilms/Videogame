@@ -226,7 +226,18 @@ export interface PlayerStats {
   survivedTo: number;
 }
 
-export interface PlayerState {
+export interface Elevation {
+  z: number;
+  vz: number;
+  floor: 0 | 1;
+  grounded: boolean;
+  coyote: number;
+  buffered: number;
+  landed: number;
+  collidingProp?: string;
+}
+export interface PlayerState extends Elevation {
+  stunnedUntil: number;
   id: string;
   name: string;
   kind: PlayerKind;
@@ -407,6 +418,7 @@ export interface MatchState {
   result: MatchResult | null;
   timeLimit: number; // seconds, 0 = none
   emergencyReadyAt: number;
+  siren?: { caller: string; ends: number };
   batteries: BatteryPickup[];
   /** Hide & Seek */
   hns: { hideUntil: number; finalAt: number; timer: number } | null;

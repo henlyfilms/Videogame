@@ -1,3 +1,4 @@
+import type { Elevation } from './types';
 /**
  * Per-player projection of the match state — the ONLY thing the server sends.
  * This is where hidden information is enforced: roles, out-of-sight positions,
@@ -40,6 +41,9 @@ export interface PublicPlayer {
   alive: boolean;
   /** Only when visible to the viewer. */
   pos?: Vec2;
+  z?: number;
+  floor?: 0 | 1;
+  landed?: number;
   facing?: number;
   moving?: boolean;
   emote?: string | null;
@@ -54,7 +58,10 @@ export interface PublicPlayer {
   revealedMayor?: boolean;
 }
 
-export interface YouState {
+export interface YouState extends Elevation {
+  stunned: number;
+  emergencyCooldown: number;
+  emergencyIn: number;
   id: string;
   role: RoleId;
   team: Team;
@@ -269,6 +276,7 @@ export function project(st: MatchState, ctx: MatchCtx, viewerId: string, opts: P
     else visible = sees(p.pos, p) || seekerPing(st, viewer, p);
     if (visible) {
       pub.pos = rv(p.pos);
+      pub.z = r2(p.z); pub.floor = p.floor; pub.landed = p.landed;
       pub.facing = r2(p.facing);
       pub.moving = p.moving;
       pub.emote = p.emote?.id ?? null;
@@ -298,6 +306,9 @@ export function project(st: MatchState, ctx: MatchCtx, viewerId: string, opts: P
     team: viewer.team,
     alive: viewer.alive,
     pos: rv(viewer.pos),
+    z: viewer.z, vz: viewer.vz, grounded: viewer.grounded, floor: viewer.floor, coyote: viewer.coyote, buffered: viewer.buffered,
+    landed: viewer.landed, collidingProp: viewer.collidingProp, stunned: Math.max(0,viewer.stunnedUntil-st.t),
+    emergencyCooldown: Math.max(0,st.emergencyReadyAt-st.t), emergencyIn: Math.max(0,(st.siren?.ends??0)-st.t),
     facing: r2(viewer.facing),
     tasks: commsDown ? [] : viewer.tasks.map((t) => ({ ...t, stations: [...t.stations], fake: fakeTasks })),
     activeTask: viewer.activeTask?.stationId ?? null,

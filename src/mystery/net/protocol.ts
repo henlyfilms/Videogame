@@ -8,6 +8,8 @@ import type { Settings } from '../core/settings';
 import type { RoleValidation } from '../core/roles';
 import type { Cosmetics, MapId, ModeId, Platform, PlayerKind, RoleId, ViewMode } from '../core/types';
 
+// Jump is an input edge. Elevation, loadout and meeting timers are host-owned
+// and flow back through Snapshot/RoomInfo, never through client positions.
 export const PROTOCOL_VERSION = 1;
 
 export type ClientMsg =

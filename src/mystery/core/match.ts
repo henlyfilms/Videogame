@@ -73,6 +73,7 @@ export type Action =
   | { a: 'vitals' }
   | { a: 'blackout' }
   | { a: 'mayor.reveal' }
+  | { a: 'jump' }
   | { a: 'flashlight'; on: boolean }
   | { a: 'gun.pickup' }
   | { a: 'battery.pickup'; id: string }
@@ -137,6 +138,7 @@ function emptyStats() {
 
 export function makePlayer(seed: PlayerSeed, pos: Vec2): PlayerState {
   return {
+    z: 0, vz: 0, floor: 0, grounded: true, coyote: 0.1, buffered: 0, landed: 0, stunnedUntil: 0,
     id: seed.id,
     name: seed.name,
     kind: seed.kind,

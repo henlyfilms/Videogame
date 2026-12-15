@@ -28,6 +28,11 @@ export interface Settings {
   lightsVision: number;
   killCooldown: number;
   killDistance: KillDistance;
+  murdererWeapon: 'melee' | 'throw' | 'dual' | 'bat';
+  sheriffWeapon: 'revolver' | 'plasma' | 'taser';
+  taserMode: 'stun' | 'eliminate';
+  unlimitedBattery: boolean;
+  /** Legacy share-code field, derived from murdererWeapon. */
   knifeThrow: boolean;
   gunCooldown: number;
   misfire: Misfire;
@@ -147,7 +152,11 @@ export function defaultSettings(): Settings {
     lightsVision: 0.25,
     killCooldown: 25,
     killDistance: 'medium',
-    knifeThrow: true,
+    murdererWeapon: 'melee',
+    sheriffWeapon: 'revolver',
+    taserMode: 'stun',
+    unlimitedBattery: false,
+    knifeThrow: false,
     gunCooldown: 20,
     misfire: 'sheriffDies',
     gunDrop: true,
@@ -244,6 +253,7 @@ export const PRESETS: { id: PresetId; name: string; blurb: string; apply: (s: Se
       killCooldown: 15,
       gunCooldown: 12.5,
       sabotageCooldown: 15,
+      murdererWeapon: 'dual',
       knifeThrow: true,
       roles: roleTable({ murderer: 2, poisoner: 1, sheriff: 1, detective: 1, medic: 1, engineer: 1, tracker: 1, jester: 1 }),
     }),
@@ -283,6 +293,9 @@ const ENUMS: Partial<Record<keyof Settings, readonly string[]>> = {
   map: ['hq', 'greenhouse', 'express', 'manor'],
   view: ['choice', '3d-fp', '3d-tp', '2d'],
   timerOutcome: ['murderers', 'crew', 'draw'],
+  murdererWeapon: ['melee','throw','dual','bat'],
+  sheriffWeapon: ['revolver','plasma','taser'],
+  taserMode: ['stun','eliminate'],
   killDistance: ['short', 'medium', 'long'],
   misfire: ['sheriffDies', 'bothDie', 'loseGun'],
   taskBar: ['live', 'meetings', 'never'],
@@ -314,6 +327,7 @@ export function migrateSettings(raw: unknown): Record<string, unknown> {
       delete o.sheriffMisfireDies;
     }
   }
+  if (!o.murdererWeapon && o.knifeThrow === true) o.murdererWeapon = 'dual';
   o.v = SETTINGS_VERSION;
   return o;
 }
@@ -350,6 +364,7 @@ export function sanitizeSettings(raw: unknown, base: Settings = defaultSettings(
       out.roles[r] = { count, chance };
     }
   }
+  out.knifeThrow = out.murdererWeapon === 'throw' || out.murdererWeapon === 'dual';
   out.v = SETTINGS_VERSION;
   return out;
 }
