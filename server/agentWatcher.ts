@@ -148,17 +148,22 @@ async function supplement(home:string,agents:Session[]) {
     if(!ids.size)continue;
     try{
       if(!(await lstat(path)).isFile())continue;
+      // Older Node releases ignore readOnly. Skip their index entirely.
+      const [major=0,minor=0]=process.versions.node.split('.').map(Number);
+      if(major<22||(major===22&&minor<13)||(major===23&&minor<4))continue;
       const {DatabaseSync}=await import('node:sqlite');
-      const db=new DatabaseSync(path,{readOnly:true});
+      const options={open:true,readOnly:true};
+      const db=new DatabaseSync(path,options);
       try{
         db.exec('PRAGMA query_only = ON; PRAGMA busy_timeout = 0; PRAGMA trusted_schema = OFF');
         for(const table of ['threads','conversations','conversation_summaries','summaries']){
-          const columns=db.prepare('SELECT name FROM pragma_table_info(?)').all(table).map(c=>c.name);
+          const columns=db.prepare('SELECT name FROM pragma_table_info(?)').all(table).map(c=>c && typeof c==='object' && 'name' in c?c.name:undefined);
           const id=['id','thread_id','conversation_id','session_id'].find(k=>columns.includes(k));
           const title=['title','display_name','name'].find(k=>columns.includes(k));
           if(!id||!title)continue;
           const stmt=db.prepare('SELECT '+id+' AS id, substr('+title+',1,120) AS title FROM '+table+' WHERE '+id+' IN ('+Array(ids.size).fill('?').join(',')+') LIMIT 96');
           for(const row of stmt.all(...ids.keys())){
+            if(!row||typeof row!=='object'||!('id' in row)||!('title' in row))continue;
             const a=ids.get(String(row.id));
             if(a)assignName(a,row.title);
           }
