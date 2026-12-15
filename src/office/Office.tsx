@@ -8,6 +8,7 @@ import { engine } from '../mystery/audio/engine';
 import { desks, type Session, type OfficeState, type OfficeView } from './model';
 import { defaultTemplate, Inspector, OfficeSettings } from './Inspector';
 import { Sandbox } from './Sandbox';
+import { mountPlan } from './floorplan';
 import { mountOffice } from './view';
 import './office.css';
 
@@ -22,6 +23,8 @@ export function App(){
   const [pauseAt,pause]=useState<'pool'|'tub'|null>(null);
   const [selected,inspect]=useState(''),[settings,configure]=useState(false);
   const [template,setTemplate]=useState(()=>saved('url',defaultTemplate)),[quips,setQuips]=useState(()=>saved('quips','yes')==='yes');
+  const [plan,setPlan]=useState(false);
+  const switchView=()=>setPlan(v=>!v);
   const [page,setPage]=useState(0);
   const mode=useAudioMode(s=>s.mode);
   useEffect(()=>{
@@ -71,10 +74,11 @@ export function App(){
     if(key==='arcade')pending.current=window.setTimeout(()=>open(true),matchMedia('(prefers-reduced-motion: reduce)').matches?0:680);
   }
   useEffect(()=>{
-    const handle=mountOffice(host.current!,latest.current,choose);
+    const handle=(plan?mountPlan:mountOffice)(host.current!,latest.current,choose);
+    if(!matchMedia('(prefers-reduced-motion: reduce)').matches)host.current!.animate([{opacity:0.3},{opacity:1}],{duration:280});
     view.current=handle;
     return ()=>{clearTimeout(pending.current);handle.dispose();};
-  },[]);
+  },[plan]);
   useEffect(()=>view.current?.update(current));
   function toggle(){setWalk(v=>!v);inspect('');view.current?.focus('');}
   useEffect(()=>{
@@ -92,6 +96,7 @@ export function App(){
       <div className="lodge-brand"><span aria-hidden>✳</span><div>Marion HQ<small>{sandbox?'SANDBOX':online?'LIVE OFFICE':'CONNECTING'}</small></div></div>
       <nav>
         <button onClick={()=>choose('')}>Overview</button>
+        <button onClick={switchView}>{plan?'3D':'2D'}</button>
         <button onClick={toggle}>{walk?'Overseer':'Player'} <kbd>V</kbd></button>
         <button onClick={()=>choose('arcade')}>Game library</button>
         <AudioToggle compact/>
@@ -101,10 +106,10 @@ export function App(){
     <footer className="lodge-info">
       <b>{sandbox?'Demo':online?'Live':'Offline'} · {live.filter(a=>a.status==='working').length} working · {live.filter(a=>a.status==='paused').length} resting</b>
       {pages>1&&<button onClick={()=>setPage((page+1)%pages)}>Desks {page%pages+1}/{pages} ›</button>}
-      <span>{walk?'WASD move · Drag to look · C camera · Space jump · E use':'Drag to orbit · Shift-drag to pan · Scroll to zoom'}</span>
+      <span>{plan?(walk?'WASD move · E use':'Choose a desk or activity'):walk?'WASD move · Drag to look · C camera · Space jump · E use':'Drag to orbit · Shift-drag to pan · Scroll to zoom'}</span>
       <a href={sandbox?'/':'/?sandbox=hq'}>{sandbox?'Leave sandbox':'HQ Sandbox'}</a>
     </footer>
-    {sandbox&&<Sandbox setSessions={setSessions} pauseAt={pause} interact={choose} toggleWalk={toggle} toggleView={()=>{}} enable2d={false}/>}
+    {sandbox&&<Sandbox setSessions={setSessions} pauseAt={pause} interact={choose} toggleWalk={toggle} toggleView={switchView} enable2d/>}
     {agent&&<Inspector agent={agent} template={template} onClose={()=>choose('')}/>}
     {settings&&<OfficeSettings {...{template,setTemplate,quips,setQuips}} onClose={()=>configure(false)}/>}
     {cabinet&&<Cabinet onClose={()=>{open(false);choose('');}} onPlaying={play}/>}

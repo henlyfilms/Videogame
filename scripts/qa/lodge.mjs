@@ -50,6 +50,8 @@ try {
   if (await button('2D').isVisible()) {
     await button('2D').click();
     await visible(button('3D'));
+    await visible(page.locator('canvas[aria-label*="Interactive Christmas"]'));
+    await page.waitForTimeout(650);
     await shot('floorplan');
     await button('3D').click();
   }
