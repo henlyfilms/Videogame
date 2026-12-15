@@ -1,0 +1,54 @@
+.sandbox-panel {
+  position: fixed;
+  top: 78px;
+  right: max(12px, env(safe-area-inset-right));
+  z-index: 130;
+  width: min(272px, calc(100vw - 24px));
+  max-height: calc(100dvh - 90px - env(safe-area-inset-bottom));
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid #486274;
+  border-radius: 12px;
+  background: #101e30;
+  color: #eef6fa;
+  box-shadow: 0 7px 25px #07101cb3;
+  font: 500 14px/1.3 Barlow, sans-serif;
+  accent-color: #83e5c3;
+  color-scheme: dark;
+  pointer-events: auto;
+}
+.sandbox-panel button, .sandbox-panel select {
+  border: 1px solid #496279;
+  border-radius: 6px;
+  background: #22364a;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.sandbox-panel .sandbox-heading {
+  position: sticky;
+  top: 0;
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  padding: 10px 14px;
+  background: #1b3143;
+  border: 0;
+  color: #98efd1;
+  font-weight: 700;
+}
+#sandbox-settings { padding: 12px; }
+.sandbox-fields, .sandbox-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.sandbox-fields label { display: grid; gap: 3px; }
+.sandbox-fields select { width: 100%; min-height: 32px; }
+.sandbox-fog { display: grid; grid-template-columns: 1fr auto; margin-top: 10px; }
+.sandbox-fog input { grid-column: span 2; width: 100%; margin: 5px 0; }
+.sandbox-toggles { display: flex; flex-wrap: wrap; gap: 5px 10px; margin: 6px 0 12px; }
+.sandbox-toggles label { display: inline-flex; align-items: center; min-height: 26px; }
+.sandbox-actions button { padding: 6px 4px; }
+.sandbox-panel :is(button, select):hover { background: #304a60; }
+.sandbox-panel :focus-visible { outline: 2px solid #98efd1; outline-offset: -2px; }
+.sandbox-readout { font: 12px/1.45 monospace; color: #b7ccda; overflow-wrap: anywhere; white-space: pre-line; }
+.sandbox-panel a { color: #98efd1; }
+@media (max-height: 500px) { .sandbox-panel { width: min(246px, 43vw); } }
+@media (prefers-reduced-motion: no-preference) { .sandbox-panel button { transition: background-color .12s ease; } }
