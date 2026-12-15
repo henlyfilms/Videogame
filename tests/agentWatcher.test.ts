@@ -83,3 +83,28 @@ it('tails split UTF-8 writes once and recovers after truncation', async () => {
     expect((await tail(await file(), state)).agent.liveOutput).toEqual(['New']);
   } finally { await fs.unlink(path); await fs.rmdir(dir); }
 });
+
+it('maps Antigravity summaries and structured calls without leaking their contents', () => {
+  const a = session('gemini');
+  const parse = (v:unknown) => parseLine(JSON.stringify(v), a);
+  parse({ type:'PLANNER_RESPONSE', model:'gemini-4-neon-high', thinking:'private', tool_calls:[{name:'view_file', arguments:'private'}] });
+  parse({ type:'GENERIC', content:'Command completed\nprivate\n' + 'YWJj'.repeat(100) });
+  parse({ type:'MODEL_RESPONSE', content:{summary:'Test complete private', output:'private'} });
+  parse({ type:'GENERIC', role:'user', content:'private' });
+  expect(a).toMatchObject({ model:'Gemini 4 Neon', effort:'High', liveOutput:['Tool · Inspect files','Tool · Command','Tool · Verify'] });
+});
+it.each([['low','Low'],['medium','Medium'],['high','High'],['xhigh','Max'],['max','Max']])('recognizes %s effort and formats provider names', (suffix,expected) => {
+  const a = session('codex');
+  parseLine(JSON.stringify({type:'turn_context',payload:{model:'gpt-6.3-astra-'+suffix}}),a);
+  expect([a.model,a.effort]).toEqual(['GPT-6.3 Astra',expected]);
+  parseLine(JSON.stringify({type:'assistant',effort:'medium',message:{role:'assistant',model:'claude-opus-4-6'}}),a);
+  expect([a.model,a.effort]).toEqual(['Claude Opus 4.6','Medium']);
+});
+it('seats visitors in vacant personalized desks before adding overflow',async()=>{
+  const {desks}=await import('../src/office/model');
+  const guests=['CLI','Moose','CLI','Daniel'].map((name,i)=>({...session('claude'),name,id:String(i)}));
+  const rows=desks(guests).filter(d=>d.provider==='claude');
+  expect(rows.map(d=>d.agent?.id)).toEqual(['0','1','2','3']);
+  expect(rows[2]!.z).toBe(rows[0]!.z);
+  expect(rows[3]!.z).toBeGreaterThan(rows[0]!.z);
+});

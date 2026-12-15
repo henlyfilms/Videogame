@@ -27,6 +27,35 @@ function assignName(agent: Session, title: unknown) {
   agent.name = known ?? name.slice(0, 38);
 }
 
+const levels = new Map<string, Session['effort']>([['low','Low'], ['medium','Medium'], ['high','High'], ['xhigh','Max'], ['max','Max'], ['auto','Auto']]);
+function metadata(agent: Session, raw: unknown, effort?: unknown) {
+  const model = typeof raw === 'string' && /^[\w. :/-]{1,70}$/.test(raw) ? clean(raw) : '';
+  const suffix = /-(low|medium|high|xhigh|max)$/i.exec(model);
+  const level = levels.get(String(effort || suffix?.[1]).toLowerCase());
+  if (level) agent.effort = level;
+  if (!model || model.includes('[')) return;
+  const base = model.slice(0, suffix?.index).replace(/^models\//,'');
+  agent.model = /^(claude|gemini|gpt|codex|o\d)/i.test(base)
+    ? base.replace(/^(claude-[a-z]+-\d+)-(\d+)(?:-\d{8})?$/i,'$1.$2').replace(/[-_]+/g,' ').replace(/\b[a-z]/g, c => c.toUpperCase()).replace(/^Gpt /i,'GPT-').replace(/^O(\d)/,'o$1')
+    : base;
+}
+const reviews = new WeakSet<Session>();
+// Antigravity embeds command output, prompts and paths in GENERIC rows.
+function activity(raw: unknown) {
+  const head = typeof raw === 'string' ? raw.slice(0,100).toLowerCase() : '';
+  if (/user[_ ]?(input|prompt|request)|system[_ ]?prompt/.test(head)) return '';
+  for (const [pattern, label] of [
+    [/command|shell|exec|bash|terminal/, 'Command'],
+    [/read|view|list|inspect|open/, 'Inspect files'],
+    [/search|grep|find|glob/, 'Search'],
+    [/edit|patch|write|replace/, 'Edit files'],
+    [/test|check|verify/, 'Verify'],
+    [/browser|screen/, 'Browser'],
+    [/plan|task/, 'Plan'],
+  ] as const) if (pattern.test(head)) return 'Tool · ' + label;
+  return 'Step · ' + (/failed|error/.test(head) ? 'Failed' : /running|started/.test(head) ? 'Running' : 'Completed');
+}
+
 /** Allowlist visible assistant content and tool names. Never forward arguments,
  * command output, private reasoning, user prompts, environment or configuration. */
 export function parseLine(line: string, agent: Session) {
@@ -34,10 +63,10 @@ export function parseLine(line: string, agent: Session) {
   try {
     const row = JSON.parse(line);
     const p = row.payload ?? row.message ?? row;
-    const model = p.model ?? row.model ?? row.metadata?.model;
-    if (typeof model === 'string' && !model.startsWith('<')) agent.model = clean(model).slice(0, 60);
-    const effort = String(p.effort ?? p.reasoning_effort ?? p.reasoning?.effort ?? row.thinkingLevel ?? '').toLowerCase();
-    if (effort) agent.effort = ({ low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Max', max: 'Max', auto: 'Auto' } as const)[effort as 'low'] ?? 'Default';
+    if (row.type === 'session_meta' && (/review/i.test(String(p.thread_source)) ||
+        /auto[-_]review|\\breview\\b/i.test([p.originator,p.agent_nickname,p.agent_role,JSON.stringify(p.source)].join(' ')))) reviews.add(agent);
+    metadata(agent, p.model ?? row.model ?? row.metadata?.model,
+      p.effort ?? row.effort ?? p.reasoning_effort ?? p.reasoning?.effort ?? row.thinkingLevel);
     const cwd = p.cwd ?? row.cwd ?? row.projectPath;
     if (typeof cwd === 'string' && cwd) {
       agent.projectPath = basename(cwd);
@@ -56,14 +85,30 @@ export function parseLine(line: string, agent: Session) {
       }
       agent.liveOutput = agent.liveOutput.slice(-30);
     };
-    if (p.role === 'user' || row.type === 'user') return;
+    if (p.role === 'user' || row.role === 'user' || row.type === 'user') return;
+    if (row.type === 'GENERIC') {
+      if (typeof row.content === 'string' && row.content.trim()) append(activity(row.content));
+      return;
+    }
     if (row.type === 'event_msg' && p.type === 'agent_message') append(p.message);
-    if (p.type === 'function_call' || row.type === 'TOOL_CALL') append('Tool · ' + clean(p.name ?? row.toolName ?? 'running'));
-    if (row.type === 'PLANNER_RESPONSE' || row.type === 'MODEL_RESPONSE') append(row.content ?? row.text);
+    if (p.type === 'function_call' || row.type === 'TOOL_CALL') append(activity(p.name ?? row.toolName));
+    if (row.type === 'PLANNER_RESPONSE' || row.type === 'MODEL_RESPONSE') {
+      const body = row.content ?? row.response ?? row.text;
+      const calls = row.tool_calls ?? row.toolCalls ?? body?.tool_calls;
+      if (Array.isArray(calls)) for (const tool of calls) append(activity(tool?.name ?? tool?.function?.name));
+      if (typeof body === 'string') append(body);
+      else for (const part of Array.isArray(body) ? body : [body]) {
+        if (!part || part.role === 'user' || (part.type && !['text','output_text','summary','tool_call'].includes(part.type))) continue;
+        if (part.type === 'tool_call') append(activity(part.name));
+        else if (part.summary || part.status || part.text) append(activity(part.summary ?? part.status ?? part.text));
+      }
+      if (!body && !calls && (row.status || row.summary)) append(activity(row.status ?? row.summary));
+      return;
+    }
     if (p.role === 'assistant' || row.type === 'assistant') {
       if (Array.isArray(p.content)) for (const part of p.content) {
         if (part.type === 'text' || part.type === 'output_text') append(part.text);
-        if (part.type === 'tool_use') append('Tool · ' + clean(part.name));
+        if (part.type === 'tool_use') append(activity(part.name));
       }
       else append(p.content);
     }
@@ -91,7 +136,7 @@ export async function tail(candidate: Candidate, previous?: Tail): Promise<Tail>
     };
     if (stat.size - state.offset > LIMIT) {
       if (reset) {
-        const header = await read(0, 16384);
+        const header = await read(0, LIMIT);
         for (const line of header.toString().split('\n').slice(0, -1)) parseLine(line, state.agent);
       }
       state.offset = stat.size - LIMIT;
@@ -116,7 +161,7 @@ async function recent(root: string, provider: Provider, depth: number, result: C
       await recent(path, provider, depth - 1, result,cli);
     } else if (e.isFile() && (provider === 'gemini' && !cli ? e.name === 'transcript.jsonl' : e.name.endsWith('.jsonl'))) {
       const stat = await lstat(path).catch(() => null);
-      if (stat?.isFile() && Date.now() - stat.mtimeMs <= DAY) result.push({ path, provider, stat });
+      if (stat?.isFile() && stat.size && Date.now() - stat.mtimeMs <= DAY) result.push({ path, provider, stat });
     }
   }
 }
@@ -180,6 +225,7 @@ export function createWatcher(home = homedir()) {
   const states = new Map<string, Tail>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let running = false, round = 0, last = '';
+  const skipped = new Map<string, number>();
   const defaults = new Map<Provider, string>();
   const scan = async () => {
     if (running || !clients.size) return;
@@ -207,13 +253,22 @@ export function createWatcher(home = homedir()) {
         }
       }
       const live = new Set<string>();
-      for (const file of files.sort((a, b) => b.stat.mtimeMs - a.stat.mtimeMs).slice(0, 96)) {
+      if (discover) {
+        const paths = new Set(files.map(f => f.path));
+        for (const path of skipped.keys()) if (!paths.has(path)) skipped.delete(path);
+      }
+      for (const file of files.sort((a, b) => b.stat.mtimeMs - a.stat.mtimeMs)) {
+        if (live.size >= 96) break;
+        if (skipped.get(file.path) === file.stat.mtimeMs) continue;
         const state = await tail(file, states.get(file.path)).catch(() => undefined);
         if (!state) continue;
         const a = state.agent;
         a.status = statusAt(a.lastActiveAt, Date.now());
-        if (a.status === 'absent') continue;
-        if (a.model === 'Default') a.model = defaults.get(a.provider) ?? 'Default';
+        if (reviews.has(a) || a.status === 'absent' || (!a.liveOutput.length && !(a.status === 'working' && a.model !== 'Default'))) {
+          skipped.set(file.path, file.stat.mtimeMs);
+          continue;
+        }
+        if (a.model === 'Default') metadata(a, defaults.get(a.provider));
         states.set(file.path, state);
         live.add(file.path);
       }
@@ -223,7 +278,9 @@ export function createWatcher(home = homedir()) {
         await supplement(home,agents);
         for(const a of agents)a.status=statusAt(a.lastActiveAt,Date.now());
       }
-      const payload = JSON.stringify([...states.values()].map(s => s.agent));
+      const ordered = [...states.values()].map(s => s.agent).sort((a,b) =>
+        Number(b.status === 'working') - Number(a.status === 'working') || b.lastActiveAt - a.lastActiveAt);
+      const payload = JSON.stringify(ordered);
       if (payload !== last) {
         last = payload;
         for (const ws of clients) if (ws.readyState === ws.OPEN && ws.bufferedAmount < 1024 * 1024) ws.send(payload);

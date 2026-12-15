@@ -26,8 +26,15 @@ export type Spot = keyof typeof spots;
 export function desks(sessions: Session[]): Desk[] {
   return providers.flatMap((provider, index) => {
     const active = sessions.filter(s => s.status !== 'absent' && s.provider === provider);
-    const slots = roster[provider].map(name => ({ name, agent: active.find(s => s.name === name) }));
-    for (const agent of active) if (!slots.some(d => d.agent === agent)) slots.push({ name: agent.name, agent });
+    // Reserve matched seats first so a guest never displaces a named occupant.
+    const prime = active.slice(0, 3);
+    const slots = roster[provider].map(name => ({ name, agent: prime.find(s => s.name === name) }));
+    for (const agent of active) {
+      if (slots.some(d => d.agent === agent)) continue;
+      const free = slots.find(d => !d.agent);
+      if (free) Object.assign(free, { name: agent.name, agent });
+      else slots.push({ name: agent.name, agent });
+    }
     return slots.map(({ name, agent }, i) => ({
       key: provider + i, provider, name, agent,
       x: (index - 1) * 8.5 + (i % 3 - 1) * 2.65, z: -6.25 + Math.floor(i / 3) * 2.7,

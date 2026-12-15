@@ -19,6 +19,15 @@ try {
   await writeFile(paths[0],JSON.stringify({type:'assistant',agentName:'Daniel',message:{role:'assistant',content:'First line'}})+'\n');
   await writeFile(paths[1],JSON.stringify({type:'turn_context',payload:{model:'local-test'}})+'\n');
   await writeFile(paths[2],JSON.stringify({type:'PLANNER_RESPONSE',text:'Reading fixture'})+'\n');
+  // More review sessions than the live cap, plus a zero-byte and an idle metadata stub.
+  await Promise.all(Array.from({length:100},(_,i)=>writeFile(join(paths[1],'..',i+'.jsonl'),
+    JSON.stringify({ type:'session_meta', payload:{thread_source:'codex-auto-review'} })+'\\n'+
+    JSON.stringify({type:'event_msg',payload:{type:'agent_message',message:'Review'}})+'\\n')));
+  await writeFile(join(paths[1],'..','empty.jsonl'),'');
+  const idle=join(paths[1],'..','idle.jsonl');
+  await writeFile(idle,JSON.stringify({type:'turn_context',payload:{model:'idle'}})+'\\n');
+  const {utimes}=await import('node:fs/promises');
+  await utimes(idle,new Date(),new Date(Date.now()-120000));
   const db=new DatabaseSync(join(home,'.gemini/antigravity/conversation_summaries.db'));
   db.exec("CREATE TABLE conversations(id TEXT PRIMARY KEY,title TEXT); INSERT INTO conversations VALUES ('green','Test garden')");
   db.close();
