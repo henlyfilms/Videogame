@@ -463,6 +463,7 @@ export class ThreeDView implements ViewRenderer {
     const now = performance.now();
     const localPlayer = f.players.find((p) => p.local);
     const elevation=localPlayer?.z??0;
+    ms.updateDeck(f.reducedMotion?0:f.t,this.mode==='tp' && elevation<2.9);
     for (const p of f.players) {
       const a = this.actor(p);
       a.seen = now;
@@ -615,7 +616,7 @@ export class ThreeDView implements ViewRenderer {
     }
     ms.highlight.visible = !!nearSt && nearK > 0.01;
     if (nearSt) {
-      ms.highlight.position.set(nearSt.x, 0.035, nearSt.y);
+      ms.highlight.position.set(nearSt.x, (nearSt.floor?3.2:0)+0.035, nearSt.y);
       ms.highlight.scale.setScalar(pop(nearK) * (1 + (rm ? 0 : Math.sin(now / 200) * 0.05)));
       (ms.highlight.material as THREE.MeshBasicMaterial).opacity = Math.min(1, nearK * 1.4);
     }
@@ -683,7 +684,7 @@ export class ThreeDView implements ViewRenderer {
       if (darkVision) this.setFog('#04060d', darkVision * 0.45, darkVision * 1.35 + 1);
       else this.setFog('#04060d', 1, (f.vision?.cone?.range ?? 3) + 6);
       this.selfLight.intensity = 2.6 * hv * flick;
-      this.selfLight.position.set(f.focus.x, 1.7, f.focus.y);
+      this.selfLight.position.set(f.focus.x, elevation+1.7, f.focus.y);
       // Nearest lamps become real lights (index sort, reused array).
       const order = this.lampOrder;
       order.length = ms.lamps.length;
@@ -898,7 +899,7 @@ export class ThreeDView implements ViewRenderer {
         const st = f.map.stationById.get(id);
         if (!st) return null;
         const g = new THREE.Group();
-        g.position.set(st.x, 0, st.y);
+        g.position.set(st.x, st.floor?3.2:0, st.y);
         const arrow = new THREE.Mesh(this.taskArrowGeo(), this.arrowMat);
         arrow.name = 'arrow';
         if (this.quality !== 'low') arrow.add(addHull(new THREE.Mesh(arrow.geometry), this.arrowInk));

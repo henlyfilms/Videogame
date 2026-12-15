@@ -7,7 +7,8 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { CompiledMap, FloorStyle, PropDef, PropKind, Rect } from '../core/map';
-import { rectsOf } from '../core/map';
+import { gallery } from './gallery';
+import { DECK_Z, rectsOf } from '../core/map';
 import { hash2, mix, paintWorldFloor, stationStyle, WORLD, worldFloorBase } from '../render2d/paint';
 import { Diag, worldInfo, type WallKind } from '../render2d/world';
 import { addHull, occluderFade, cornerPoints, diagPrisms, groundTexture, hallStrips, hullMaterial, inkLines, roomNameDecals, solidRingTexture, ventGlowTexture, ventTexture, wallBoundary, wallTexture } from './worldkit';
@@ -271,6 +272,7 @@ function shapeFor(kind: PropKind): PropShape {
 }
 
 export interface MapScene {
+  updateDeck:ReturnType<typeof gallery>;
   group: THREE.Group;
   stationMeshes: Map<string, THREE.Object3D>;
   highlight: THREE.Mesh;
@@ -473,7 +475,7 @@ export function buildMapScene(map: CompiledMap, quality: Quality, night: boolean
       g.add(new THREE.Mesh(stScreen, track(toon('#0f172a', { emissive: new THREE.Color(scr), emissiveIntensity: 0.9 }))));
     }
     if (inkOn) g.add(addHull(body, ink));
-    g.position.set(st.x, 0, st.y);
+    g.position.set(st.x, st.floor?DECK_Z:0, st.y);
     // Face the nearest open floor direction (towards the room centre).
     const room = map.roomById.get(st.room);
     if (room) {
@@ -489,7 +491,7 @@ export function buildMapScene(map: CompiledMap, quality: Quality, night: boolean
   for (const st of map.def.stations) {
     if (st.kind !== 'lightLantern') continue;
     const bulb = new THREE.Mesh(track(sph(0.16, 1.4)), track(new THREE.MeshBasicMaterial({ color: '#57534e' })));
-    bulb.position.set(st.x, 0, st.y);
+    bulb.position.set(st.x, st.floor?DECK_Z:0, st.y);
     group.add(bulb);
     lanterns.set(st.id, bulb);
   }
@@ -561,7 +563,7 @@ export function buildMapScene(map: CompiledMap, quality: Quality, night: boolean
       group.add(post, head);
     } else {
       const fixture = new THREE.Mesh(fixtureGeo, fixtureMat);
-      fixture.position.set(l.x, wallH - 0.05, l.y);
+      fixture.position.set(l.x, (map.def.rooms[map.roomIdx[Math.floor(l.y)*map.w+Math.floor(l.x)]!]?.ceilingHeight??wallH) - 0.05, l.y);
       ceilingLamps.add(fixture);
     }
   }
@@ -572,21 +574,23 @@ export function buildMapScene(map: CompiledMap, quality: Quality, night: boolean
   const OPEN: ReadonlySet<FloorStyle> = new Set<FloorStyle>(['grass', 'snow', 'stone']);
   const slabs: THREE.BufferGeometry[] = [];
   const lightStrips: THREE.BufferGeometry[] = [];
+  let height=wallH;
   const slab = (r: Rect) => {
     const [x, z, w, h] = r;
     const g = new THREE.PlaneGeometry(w, h);
     g.rotateX(Math.PI / 2); // faces down
-    g.translate(x + w / 2, wallH, z + h / 2);
+    g.translate(x + w / 2, height, z + h / 2);
     slabs.push(g);
   };
   const lightStrip = (x: number, z: number, w: number, h: number) => {
     const g = new THREE.PlaneGeometry(w, h);
     g.rotateX(Math.PI / 2);
-    g.translate(x, wallH - 0.02, z);
+    g.translate(x, height - 0.02, z);
     lightStrips.push(g);
   };
   for (const room of map.def.rooms) {
     if (room.outdoor) continue;
+    height=room.ceilingHeight??wallH;
     for (const r of rectsOf(room)) {
       slab(r);
       const [x, z, w, h] = r;
@@ -595,6 +599,7 @@ export function buildMapScene(map: CompiledMap, quality: Quality, night: boolean
   }
   for (const hl of map.def.halls) {
     if (hl.floor && OPEN.has(hl.floor)) continue;
+    height=wallH;
     slab(hl.rect);
     const [x, z, w, h] = hl.rect;
     if (w >= h) for (let px = x + 0.6; px < x + w - 0.4; px += 1.6) lightStrip(px + 0.45, z + h / 2, 0.9, 0.16);
@@ -615,6 +620,7 @@ export function buildMapScene(map: CompiledMap, quality: Quality, night: boolean
   return {
     group,
     ceiling,
+    updateDeck:gallery(map,group,ceiling,track),
     stationMeshes,
     highlight,
     doorMeshes,

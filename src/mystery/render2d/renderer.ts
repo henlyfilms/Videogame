@@ -5,7 +5,7 @@
  */
 import { NAMEPLATE_BY_ID, paletteColor } from '../characters/catalog';
 import { drawBerry, drawBody, drawEmoteBubble, drawPet } from '../characters/draw2d';
-import { castRay, Cell, roomAt, type CompiledMap } from '../core/map';
+import { canAscend, castRay, Cell, roomAt, type CompiledMap } from '../core/map';
 import type { Cosmetics, MatchEvent, RoleId, Vec2 } from '../core/types';
 import { lampPool, type VisionShape } from '../core/vision';
 import { hash2, inked, paintProp, paintPropLive, paintStation, paintVent, paintVentShape, paintWorldFloor, rgba, softShadow, stationStyle, WORLD, worldFloorBase } from './paint';
@@ -309,7 +309,7 @@ export class Renderer2D {
     const inChunk = (x: number, y: number, pad = 3) => x >= x0 - pad && x <= x1 + pad && y >= y0 - pad && y <= y1 + pad;
     for (const p of map.def.props) if (p.kind === 'rug' && inChunk(p.x, p.y)) paintProp(g, p, s, night);
     for (const v of map.def.vents) if (inChunk(v.x, v.y)) paintVent(g, v, s, night);
-    for (const st of map.def.stations) if (inChunk(st.x, st.y)) paintStation(g, st, s, night);
+    for (const st of map.def.stations) if (!st.floor && inChunk(st.x, st.y)) paintStation(g, st, s, night);
     for (const p of map.def.props) if (p.kind !== 'rug' && inChunk(p.x, p.y, 3 + Math.max(p.w ?? 1, p.h ?? 1) / 2)) paintProp(g, p, s, night);
     // Walls: riveted panels / wallpaper faces, dark caps, one ink pass.
     paintWalls(g, info, map, x0 - 1, y0 - 1, x1 + 1, y1 + 2, s, night);
@@ -385,6 +385,34 @@ export class Renderer2D {
     const view = { x0: cx - this.w / 2 / s - 1, y0: cy - this.h / 2 / s - 1, x1: cx + this.w / 2 / s + 1, y1: cy + this.h / 2 / s + 2 };
     this.drawMapLayer(f.map, s, f.night, view);
     const inView = (p: Vec2, pad = 2) => p.x > view.x0 - pad && p.x < view.x1 + pad && p.y > view.y0 - pad && p.y < view.y1 + pad;
+    const deck=f.map.def.deck;
+    const level=f.players.find(p=>p.local)?.floor??0;
+    if(deck) {
+      ctx.save();
+      if(level) {
+        ctx.fillStyle='rgba(10,18,43,.69)';
+        ctx.fillRect(view.x0*s,view.y0*s,(view.x1-view.x0)*s,(view.y1-view.y0)*s);
+      }
+      ctx.lineWidth=s*0.055;
+      ctx.strokeStyle=level?'#86f7fc':'rgba(129,249,253,.5)';
+      ctx.fillStyle=level?(f.map.def.id==='manor'?'#904d43':'#376079'):'rgba(86,211,255,.12)';
+      if(!level)ctx.setLineDash([s*0.22,s*0.14]);
+      for(const [x,y,w,h] of deck.slabs){
+        ctx.fillRect(x*s,y*s,w*s,h*s);ctx.strokeRect(x*s,y*s,w*s,h*s);
+      }
+      ctx.setLineDash([]);
+      if(level)for(const st of f.map.def.stations)if(st.floor)paintStation(ctx,st,s,f.night);
+      for(const l of deck.links) {
+        if(!level && !canAscend(l))continue;
+        const at=level?l.top:l.bottom;
+        const r=s*(0.53+(f.reducedMotion?0:0.05*Math.sin(f.t*4)));
+        ctx.fillStyle='#102337';ctx.strokeStyle=canAscend(l)?'#62ffff':'#ffac5f';
+        ctx.beginPath();ctx.arc(at.x*s,at.y*s,r,0,Math.PI*2);ctx.fill();ctx.stroke();
+        ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#fff';ctx.font='bold '+s*0.52+'px sans-serif';
+        ctx.fillText((level?'↓':'↑')+(l.kind==='ladder'?'≡':l.kind==='spiral'?'◉':canAscend(l)?'▟':'!'),at.x*s,at.y*s);
+      }
+      ctx.restore();
+    }
     // Live prop details.
     for (const p of f.map.def.props) if ((p.kind === 'server' || p.kind === 'screen' || p.kind === 'console' || p.kind === 'arcade' || p.kind === 'turntable' || p.kind === 'fireplace') && inView(p)) paintPropLive(ctx, p, s, f.t, f.night);
     // Prompt visibility (eased in/out so nothing pops).
@@ -434,7 +462,7 @@ export class Renderer2D {
     // station in reach, pulsing rings on facilities, orange vent outline.
     const rm = f.reducedMotion;
     for (const st of f.map.def.stations) {
-      if (!inView(st)) continue;
+      if ((st.floor??0)!==level || !inView(st)) continue;
       const lit = st.kind === 'lightLantern' && f.litLanterns.has(st.id);
       const style = stationStyle(st.kind);
       if (lit) {
@@ -571,7 +599,7 @@ export class Renderer2D {
         draw: () => {
           const lift=(p.z??0)-(p.floor??0)*3.2;
           if (!p.ghost) softShadow(ctx,p.pos.x*s,p.pos.y*s+s*0.02,s*0.42/(1+0.4*lift),s*0.15/(1+0.4*lift),0.38);
-          ctx.save();ctx.translate(0,-lift*s*0.68);
+          ctx.save();if((p.floor??0)!==level)ctx.globalAlpha*=0.48;ctx.translate(0,-lift*s*0.68);
           const pose = {
             time: f.t + hash2(p.id.length, p.id.charCodeAt(1) || 0) * 10,
             moving: p.moving,
