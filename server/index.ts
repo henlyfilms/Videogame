@@ -17,8 +17,21 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import { GameServer, TICK_HZ } from '../src/mystery/server/room';
 import { createLlmChat } from './llm';
 
+const isPublic = process.env.SERVER_MODE === 'public-mystery';
+const origins = new Set((process.env.ALLOWED_ORIGINS ?? '').split(',').map(s => s.trim()).filter(Boolean));
+function allowed(req: IncomingMessage) {
+  const origin = req.headers.origin;
+  if (!origin) return true;
+  if (origins.size) return origins.has(origin);
+  try {
+    const u = new URL(origin);
+    return (u.protocol === 'https:' || u.protocol === 'http:') && (u.host === req.headers.host ||
+      (!isPublic && ['5173', '4173'].includes(u.port) && u.hostname === new URL('http://' + req.headers.host).hostname));
+  } catch { return false; }
+}
+
 const PORT = Number(process.env.PORT ?? 8787);
-const HOST = process.env.HOST ?? '0.0.0.0';
+const HOST = process.env.HOST ?? (isPublic ? '0.0.0.0' : '127.0.0.1');
 const STATIC = resolve(process.env.MYSTERY_STATIC ?? join(process.cwd(), 'dist'));
 
 export function lanAddresses(): string[] {
@@ -42,34 +55,47 @@ const MIME: Record<string, string> = {
 };
 
 export function startServer(port = PORT, host = HOST) {
+  if (isPublic && !existsSync(join(STATIC, 'public-mystery.flag'))) throw new Error('Build with VITE_APP_MODE=public-mystery before starting public mode.');
   const game = new GameServer({
     agentToken: process.env.MYSTERY_AGENT_TOKEN || undefined,
-    chatProvider: createLlmChat() ?? undefined,
-    lan: true,
+    chatProvider: isPublic ? undefined : createLlmChat() ?? undefined,
+    lan: !isPublic,
     name: 'Marion Mystery',
   });
 
   const http = createServer((req: IncomingMessage, res: ServerResponse) => {
-    const url = new URL(req.url ?? '/', 'http://x');
-    if (url.pathname === '/healthz') {
+    if (!allowed(req)) return void res.writeHead(403).end();
+    if (req.headers.origin) {
+      res.setHeader('Access-Control-Allow-Origin', req.headers.origin);
+      res.setHeader('Vary', 'Origin');
+    }
+    if (req.method === 'OPTIONS') return void res.writeHead(204).end();
+    let pathname: string;
+    try {
+      pathname = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname);
+      if (pathname.includes('\0')) throw new Error();
+    } catch { return void res.writeHead(400).end(); }
+    if (pathname.startsWith('/hq-agents') || (isPublic && pathname.startsWith('/api/'))) return void res.writeHead(404).end();
+    if (pathname === '/healthz') {
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ ok: true, rooms: game.roomCount }));
       return;
     }
-    if (url.pathname === '/api/info') {
-      res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*' });
+    if (pathname === '/api/info') {
+      res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ name: 'Marion Mystery', lan: lanAddresses(), port, ws: '/mystery' }));
       return;
     }
     // Static files with SPA fallback.
-    let path = normalize(decodeURIComponent(url.pathname)).replace(/^(\.\.[/\\])+/, '');
+    let path = normalize(pathname).replace(/^(\.\.[/\\])+/, '');
     let file = join(STATIC, path);
-    if (!file.startsWith(STATIC)) {
+    if (!file.startsWith(STATIC + '/') && file !== STATIC) {
       res.writeHead(403);
       res.end();
       return;
     }
     if (!existsSync(file) || statSync(file).isDirectory()) {
+      if (isPublic && path !== '/' && path !== '/mystery') return void res.writeHead(404).end();
       path = '/index.html';
       file = join(STATIC, path);
     }
@@ -84,7 +110,13 @@ export function startServer(port = PORT, host = HOST) {
     createReadStream(file).pipe(res);
   });
 
-  const wss = new WebSocketServer({ server: http, path: '/mystery', maxPayload: 32 * 1024 });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 32 * 1024 });
+  http.on('upgrade', (req, socket, head) => {
+    if (!allowed(req)) return void socket.end('HTTP/1.1 403 Forbidden\r\n\r\n');
+    const path = req.url?.split('?')[0];
+    if (path !== '/mystery') return void socket.end('HTTP/1.1 404 Not Found\r\n\r\n');
+    wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws, req));
+  });
   let seq = 0;
   wss.on('connection', (ws: WebSocket, req: IncomingMessage) => {
     const id = `c${++seq}`;
@@ -137,6 +169,7 @@ export function startServer(port = PORT, host = HOST) {
     close: () =>
       new Promise<void>((r) => {
         clearInterval(loop);
+        for (const client of wss.clients) client.terminate();
         wss.close();
         http.close(() => r());
       }),
@@ -144,4 +177,9 @@ export function startServer(port = PORT, host = HOST) {
 }
 
 const isMain = process.argv[1] && resolve(process.argv[1]).replace(/\.[jt]s$/, '') === resolve(join(process.cwd(), 'server/index')).replace(/\.[jt]s$/, '');
-if (isMain || process.env.MYSTERY_AUTOSTART === '1') startServer();
+if (isMain || process.env.MYSTERY_AUTOSTART === '1') {
+  const server = startServer();
+  const shutdown = () => void server.close();
+  process.once('SIGTERM', shutdown);
+  process.once('SIGINT', shutdown);
+}

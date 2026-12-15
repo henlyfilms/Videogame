@@ -1,7 +1,7 @@
 {
-  "name": "Marion Mystery — Marion HQ Arcade",
+  "name": "Marion Mystery",
   "short_name": "Marion Mystery",
-  "description": "A multiplayer social-deduction game with berry characters. Play with friends and Marion agents.",
+  "description": "A multiplayer social-deduction game with berry characters. Play with friends and bots.",
   "start_url": "/?mystery",
   "scope": "/",
   "display": "fullscreen",

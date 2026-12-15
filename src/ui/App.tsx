@@ -1,3 +1,4 @@
+import '../index.css';
 import { useCallback, useEffect, useState } from 'react';
 import { ArcadeOverlay } from '../arcade/ArcadeOverlay';
 import type { RoomId } from '../data/bots';
