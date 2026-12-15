@@ -6,6 +6,11 @@
  *   npm run server          # dev (tsx), port 8787
  *   npm run start:server    # after `npm run build`
  *
+ * Also: the live agent status board (GET /api/agents, POST
+ * /api/agents/status), the Marion HQ event stream (ws /marion, fed by agent
+ * statuses and POST /api/hq/events) and the Marion Mystery MCP game controls
+ * (Streamable HTTP at /mcp?agent=<id>; see docs/mystery/MCP.md).
+ *
  * Env: PORT, HOST, MYSTERY_AGENT_TOKEN, ANTHROPIC_API_KEY (optional bot
  * chat), MYSTERY_LLM_MODEL, MYSTERY_STATIC (dist dir).
  */
@@ -15,13 +20,12 @@ import { networkInterfaces } from 'node:os';
 import { extname, join, normalize, resolve } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { GameServer, TICK_HZ } from '../src/mystery/server/room';
-import { createLlmChat } from './llm';
-
 const isPublic = process.env.SERVER_MODE === 'public-mystery';
 const origins = new Set((process.env.ALLOWED_ORIGINS ?? '').split(',').map(s => s.trim()).filter(Boolean));
 function allowed(req: IncomingMessage) {
   const origin = req.headers.origin;
   if (!origin) return true;
+  if (origin.startsWith('app:')) return !isPublic && origin === 'app://hq' && loopback(req);
   if (origins.size) return origins.has(origin);
   try {
     const u = new URL(origin);
@@ -54,14 +58,26 @@ const MIME: Record<string, string> = {
   '.txt': 'text/plain; charset=utf-8',
 };
 
+const hq = process.env.SERVER_MODE === 'public-mystery' ? null : await import('./hqServices');
+
+function loopback(req: IncomingMessage) {
+  return ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress ?? '') &&
+    /^(localhost|127[.]0[.]0[.]1|\[::1\])(:\d+)?$/i.test(req.headers.host ?? '') &&
+    !('x-forwarded-for' in req.headers || 'forwarded' in req.headers);
+}
+
 export function startServer(port = PORT, host = HOST) {
   if (isPublic && !existsSync(join(STATIC, 'public-mystery.flag'))) throw new Error('Build with VITE_APP_MODE=public-mystery before starting public mode.');
+  const token = process.env.MYSTERY_AGENT_TOKEN || undefined;
+  const hub = hq ? new hq.AgentHub() : undefined;
   const game = new GameServer({
-    agentToken: process.env.MYSTERY_AGENT_TOKEN || undefined,
-    chatProvider: isPublic ? undefined : createLlmChat() ?? undefined,
+    agentToken: token,
+    chatProvider: hq?.createLlmChat() ?? undefined,
     lan: !isPublic,
     name: 'Marion Mystery',
+    hub,
   });
+  const services = hq && hub ? hq.createServices(game, hub, token) : null;
 
   const http = createServer((req: IncomingMessage, res: ServerResponse) => {
     if (!allowed(req)) return void res.writeHead(403).end();
@@ -69,7 +85,10 @@ export function startServer(port = PORT, host = HOST) {
       res.setHeader('Access-Control-Allow-Origin', req.headers.origin);
       res.setHeader('Vary', 'Origin');
     }
-    if (req.method === 'OPTIONS') return void res.writeHead(204).end();
+    if (req.method === 'OPTIONS') return void res.writeHead(204, {
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization, Mcp-Session-Id, MCP-Protocol-Version',
+    }).end();
     let pathname: string;
     try {
       pathname = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname);
@@ -78,8 +97,13 @@ export function startServer(port = PORT, host = HOST) {
     if (pathname.startsWith('/hq-agents') || (isPublic && pathname.startsWith('/api/'))) return void res.writeHead(404).end();
     if (pathname === '/healthz') {
       res.writeHead(200, { 'content-type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, rooms: game.roomCount }));
+      res.end(JSON.stringify({ ok: true, rooms: game.roomCount, mcpSessions: services?.mcp.sessions.size }));
       return;
+    }
+    if (pathname === '/mcp' || (pathname.startsWith('/api/') && pathname !== '/api/info')) {
+      if (!services) return void res.writeHead(404).end();
+      if (!loopback(req) && !token) return void res.writeHead(403).end();
+      return services.handle(req, res, new URL(req.url!, 'http://x'));
     }
     if (pathname === '/api/info') {
       res.writeHead(200, { 'content-type': 'application/json' });
@@ -117,15 +141,18 @@ export function startServer(port = PORT, host = HOST) {
     if (!allowed(req)) return void socket.end('HTTP/1.1 403 Forbidden\r\n\r\n');
     const path = req.url?.split('?')[0];
     if (process.env.SERVER_MODE !== 'public-mystery' && local && path === '/hq-agents') {
-      const loopback = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress ?? '');
-      const host = /^(localhost|127[.]0[.]0[.]1|\[::1\])(:\d+)?$/i;
-      if (!loopback || !host.test(req.headers.host ?? '') || !req.headers.origin ||
-          !host.test(new URL(req.headers.origin).host) || req.headers['x-forwarded-for']) return void socket.destroy();
+      const origin = req.headers.origin;
+      if (!loopback(req) || !origin || (origin !== 'app://hq' &&
+          !/^https?:\/\/(localhost|127[.]0[.]0[.]1|\[::1\])(:\d+)?$/i.test(origin))) return void socket.destroy();
       local.handleUpgrade(req, socket, head, ws => {
         watcher ??= import('./agentWatcher').then(m => m.createWatcher());
         void watcher.then(w => { if (ws.readyState === ws.OPEN) w.subscribe(ws); }).catch(() => ws.close());
       });
       return;
+    }
+    if (services && path === '/marion' && loopback(req)) {
+      const { hqWss } = services;
+      return hqWss.handleUpgrade(req, socket, head, ws => hqWss.emit('connection', ws, req));
     }
     if (path !== '/mystery') return void socket.end('HTTP/1.1 404 Not Found\r\n\r\n');
     wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws, req));
@@ -173,11 +200,16 @@ export function startServer(port = PORT, host = HOST) {
     const lan = lanAddresses();
     console.log(`\n  Marion Mystery server on http://localhost:${port}`);
     for (const a of lan) console.log(`  LAN: http://${a}:${port}   (phones on the same Wi-Fi can open this)`);
-    console.log(`  WebSocket: ws://<host>:${port}/mystery\n`);
+    console.log(`  WebSocket: ws://<host>:${port}/mystery`);
+    if (!services) return;
+    console.log(`  Marion HQ live events: ws://localhost:${port}/marion`);
+    console.log(`  MCP game controls: http://localhost:${port}/mcp?agent=<daniel|moose|kanye|barry|greek|quill|sift|builder>\n`);
   });
 
   return {
     game,
+    hub,
+    mcp: services?.mcp,
     http,
     close: () =>
       new Promise<void>((r) => {
@@ -185,7 +217,9 @@ export function startServer(port = PORT, host = HOST) {
         for (const client of wss.clients) client.terminate();
         for (const client of local?.clients ?? []) client.terminate();
         local?.close();
+        services?.close();
         wss.close();
+        http.closeAllConnections?.();
         http.close(() => r());
       }),
   };

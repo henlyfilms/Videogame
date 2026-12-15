@@ -3,6 +3,11 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
 export default defineConfig({
+  resolve: {
+    alias: process.env.VITE_APP_MODE === 'public-mystery' ? [
+      { find: '../../agents/liveStatus', replacement: '/src/mystery/client/noStatus.ts' },
+    ] : [],
+  },
   plugins: [react(), {
     name: 'marion-mode',
     transformIndexHtml(html) {
@@ -15,7 +20,7 @@ export default defineConfig({
       for (const chunk of Object.values(bundle)) {
         if (chunk.type !== 'chunk') continue;
         for (const id of Object.keys(chunk.modules)) {
-          if (/\/src\/(ui|game|engine|arcade|office|render3d|store)\//.test(id) || id.includes('agentWatcher')) this.error('Private module in public client: ' + id);
+          if (/\/src\/(ui|game|engine|agents|arcade|office|render3d|store)\//.test(id) || /agentWatcher|src\/desktop\.ts/.test(id)) this.error('Private module in public client: ' + id);
         }
       }
       this.emitFile({ type: 'asset', fileName: 'public-mystery.flag', source: 'public-mystery' });

@@ -9,6 +9,7 @@ import { countStates, useBots, useMediaQuery } from './hooks';
 import { Icon } from './Icon';
 import { setTopInset } from './layout';
 import { closingAttr, usePresence } from './motion';
+import { UpdateButton } from './UpdateButton';
 
 const ADAPTERS: { kind: AdapterKind; label: string; icon: string }[] = [
   { kind: 'live', label: 'Live', icon: 'live' },
@@ -165,6 +166,7 @@ export function TopBar() {
             <Icon name="more" size={14} />
           </button>
         )}
+        <UpdateButton />
       </div>
 
       {shown.mounted && shown.value === 'ws' && s.adapter === 'ws' && <WsPopover closing={shown.closing} onClose={close} />}
