@@ -22,7 +22,7 @@ try {
     await p.waitForFunction(()=>!!window.__mm?.store);
     await p.evaluate(()=>window.__mm.store.getState().setScreen('wardrobe'));
     await p.locator('#mmce-tab-berry').click();
-    for(const item of ['banana','kiwi','pineapple']){
+    for(const item of process.env.FRUIT?[process.env.FRUIT]:['banana','kiwi','pineapple']){
       const tile=p.locator('[data-item="'+item+'"]');
       await tile.click();
       assert.equal(await tile.getAttribute('aria-checked'),'true');
