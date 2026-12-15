@@ -122,3 +122,21 @@ it('keeps practice arrivals clear of all four emergency tables and within reach'
     expect(circleFree(m, x - 1.56, y, PLAYER_RADIUS, undefined, 0), id).toBe(true);
   }
 });
+
+it('does not round a local correction across the gallery edge', () => {
+  const { st, you } = scenario({ map: 'hq' });
+  st.players.p0!.floor = 1;
+  st.players.p0!.z = 3.2;
+  st.players.p0!.pos = { x: 48.72, y: 32.998 };
+  expect(you('p0').pos.y).toBe(32.998);
+});
+it('leaving before the solo host loads cancels the pending room', async () => {
+  const { LocalTransport } = await import('../../src/mystery/client/transport');
+  const events: string[] = [];
+  const t = new LocalTransport({ onState: state => events.push(state), onMessage: () => {}, onOpen: () => events.push('opened') });
+  t.close();
+  await import('../../src/mystery/server/room');
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(events).toEqual(['closed']);
+  expect(t.srv).toBeNull();
+});

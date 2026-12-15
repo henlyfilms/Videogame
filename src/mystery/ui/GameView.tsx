@@ -121,6 +121,23 @@ export function GameView({ view, onRenderer }: { view: ViewMode; onRenderer?: (r
       detachPointer = r.attachPointer?.(el) ?? null;
       let last = performance.now();
       const t0 = last;
+      let lastInput = last;
+      const move = (now: number, speed: number) => {
+        input.pollPad();
+        const ax = input.axes();
+        runtime.input = r.axesToWorld ? r.axesToWorld(ax) : ax;
+        runtime.aimFacing = r.aimFacing?.() ?? null;
+        runtime.update((now - lastInput) / 1000, speed);
+        lastInput = now;
+      };
+      // When a GPU frame stalls, the local server clock still runs. Sample
+      // held movement between frames so the jump apex can clear a rail.
+      const pump = window.setInterval(() => {
+        const now = performance.now();
+        const room = useMystery.getState().room;
+        if (room && !document.hidden && now - lastInput >= 40) move(now, room.settings.playerSpeed);
+      }, 33);
+      cleanup.push(() => window.clearInterval(pump));
       const loop = () => {
         raf = requestAnimationFrame(loop);
         const now = performance.now();
@@ -129,12 +146,7 @@ export function GameView({ view, onRenderer }: { view: ViewMode; onRenderer?: (r
         const st = useMystery.getState();
         const room = st.room;
         if (!room) return;
-        input.pollPad();
-        const ax = input.axes();
-        const w = r.axesToWorld ? r.axesToWorld(ax) : ax;
-        runtime.input = w;
-        runtime.aimFacing = r.aimFacing?.() ?? null;
-        runtime.update(dt, room.settings.playerSpeed);
+        move(now, room.settings.playerSpeed);
         const ctx = refreshContext();
         const frame = buildFrame({ playground: st.sandbox, map: runtime.map(), room, snap: st.snap, pid: st.pid, prefs: st.prefs, ctx, t: (now - t0) / 1000, zoom: 1 });
         r.render(frame, dt);

@@ -114,12 +114,14 @@ export class LocalTransport implements Transport {
   srv: import('../server/room').GameServer | null = null;
   private interval: ReturnType<typeof setInterval> | null = null;
   private pending: ClientMsg[] = [];
+  private closed = false;
 
   constructor(private h: TransportHandlers) {
     void import('../server/room').then(({ GameServer, TICK_HZ }) => {
+      if (this.closed) return;
       const srv = new GameServer({ name: 'Solo (this device)', seed: Math.floor(Math.random() * 1e9) });
       this.srv = srv;
-      srv.connect({ id: 'local', send: (m) => queueMicrotask(() => this.h.onMessage(m)) });
+      srv.connect({ id: 'local', send: (m) => queueMicrotask(() => { if (!this.closed) this.h.onMessage(m); }) });
       this.h.onState('local');
       this.h.onOpen();
       for (const m of this.pending.splice(0)) srv.receive('local', m);
@@ -145,6 +147,7 @@ export class LocalTransport implements Transport {
   }
 
   close(): void {
+    this.closed = true;
     if (this.interval) clearInterval(this.interval);
     this.srv?.disconnect('local');
     this.srv = null;
