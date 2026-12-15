@@ -784,6 +784,7 @@ export function createBerry(cIn: Cosmetics, opts?: { quality?: Quality }): Berry
     // Headwear: hat + hair cap.
     const head = new THREE.Group();
     head.position.y = d.top + d.bump * 0.7;
+    if(d.berry==='banana'){head.position.x=d.R*bananaBend(0.935);head.position.y-=d.H*0.065;}
     head.name = 'head';
     inner.add(head);
     const hatDef = HAT_BY_ID.get(c.hat);

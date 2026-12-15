@@ -59,7 +59,7 @@ export function berryProfile(berry: BerryType, t: number): number {
 /** Height t where the face sits (eye line). */
 /** Lateral bend in body radii, with the middle reserved for the face. */
 export function bananaBend(t: number): number {
-  return 0.78 * Math.pow(2 * t - 1, 2);
+  return 1.21 * Math.pow(Math.abs(2 * t - 1), 2.6);
 }
 
 export function faceLine(berry: BerryType): number {

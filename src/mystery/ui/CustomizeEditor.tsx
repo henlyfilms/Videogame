@@ -8,6 +8,7 @@ import type { Cosmetics } from '../core/types';
 import {
   BACK,
   BERRIES,
+  BERRY_BY_ID,
   BROWS,
   defaultCosmetics,
   EMOTES,
@@ -558,7 +559,12 @@ export function CustomizeEditor(props: CustomizeEditorProps): JSX.Element {
     case 'berry':
       body = (
         <>
-          <Grid label="Berry type" items={thumbItems(BERRIES, 'berry')} selected={[value.berry]} onSelect={(id) => pick(() => set({ berry: id as Cosmetics['berry'] }))} />
+          <Grid label="Berry type" items={thumbItems(BERRIES, 'berry')} selected={[value.berry]} onSelect={(id) => pick(() => {
+            const berry=id as Cosmetics['berry'];
+            const natural=BERRY_BY_ID[berry].natural;
+            const followPalette=value.color===BERRY_BY_ID[value.berry].natural && !takenColors?.includes(natural);
+            set({berry,color:followPalette?natural:value.color});
+          })} />
           <h3 className="mmce-h">Pattern</h3>
           <Grid label="Pattern" items={thumbItems(PATTERNS, 'pattern')} selected={[value.pattern]} onSelect={(id) => pick(() => set({ pattern: id }))} />
         </>

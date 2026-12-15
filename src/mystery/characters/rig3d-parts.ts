@@ -829,7 +829,9 @@ export function buildTop(d: BodyDims, leafCol = '#3fae4b'): Geo[] {
   const out: Geo[] = [];
   const y = d.top + d.bump * 0.8;
   if (d.berry === 'banana') {
-    return [P.cyl(0.022, 0.034, 0.067, '#795333', [d.R * bananaBend(1), y + 0.018, 0])];
+    const tip=d.R*bananaBend(1);
+    return [P.cyl(0.022, 0.034, 0.067, '#795333', [tip, y + 0.018, 0]),
+      P.cyl(0.045,0.068,0.052,'#ad8733',[tip-0.018,y-0.022,0],[0,0,-0.7])];
   }
   if (d.berry === 'pineapple') {
     for (let i = 0; i < 7; i++) {

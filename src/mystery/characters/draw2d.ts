@@ -1139,7 +1139,11 @@ export function drawBerry(ctx: CanvasRenderingContext2D, c: Cosmetics, x: number
   }
 
   paintBack(ctx, c.back, backCtx);
+  const crownX=c.berry==='banana'?bananaBend(0.935)*g.w/2:0;
+  const crownY=c.berry==='banana'?g.h*0.065:0;
+  ctx.save();ctx.translate(crownX,crownY);
   paintHair(ctx, c.hair, 'back', hairCtx);
+  ctx.restore();
   drawArm(ctx, g.sxBack, g.sy, an.armB, -an.bendB, sleeve, t.mitten, true);
 
   const layer = bodyLayer(c, g, res);
@@ -1148,7 +1152,8 @@ export function drawBerry(ctx: CanvasRenderingContext2D, c: Cosmetics, x: number
   paintBackStraps(ctx, c.back, g);
 
   // Hair cap + volume, then face on top, then hat.
-  paintHair(ctx, c.hair, 'front', hairCtx);
+  ctx.save();ctx.translate(crownX,crownY);
+  paintHair(ctx, c.hair, 'front', hairCtx);ctx.restore();
   ctx.save();
   ctx.translate(g.fx, g.fy);
   const fsd = faceStateTmp;
@@ -1169,7 +1174,7 @@ export function drawBerry(ctx: CanvasRenderingContext2D, c: Cosmetics, x: number
 
   if (c.hat !== 'none') {
     ctx.save();
-    ctx.translate(0, g.top + (hairDef?.volume && !covered ? 0 : 0));
+    ctx.translate(crownX, g.top + crownY);
     const k = g.w / 33;
     ctx.scale(k, k);
     if (hat?.animated) paintHat(ctx, c.hat, time, t);
