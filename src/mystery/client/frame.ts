@@ -120,6 +120,7 @@ export function buildFrame(opts: {
       name: p.name,
       cosmetics: p.cosmetics,
       pos: r.pos,
+      z:isMe?runtime.elevation.z:p.z, floor:isMe?runtime.elevation.floor:p.floor, landed:isMe?runtime.elevation.landed:p.landed,
       facing: r.facing,
       moving: r.moving,
       ghost: isMe ? !me.alive : !!p.ghost,

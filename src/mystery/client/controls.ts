@@ -109,6 +109,9 @@ export function doAction(a: InputAction): void {
     case 'use':
       if (st.taskStation) return;
       return doUse();
+    case 'jump':
+      if(snap?.you.alive&&runtime.canMove()){runtime.elevation.buffered=0.1;st.act({a:'jump'});}
+      return;
     case 'kill':
       if (!snap) return;
       if (snap.you.role === 'poisoner' && c.kill) return st.act({ a: 'poison', target: c.kill });

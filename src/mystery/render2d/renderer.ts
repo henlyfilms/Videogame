@@ -26,6 +26,7 @@ function measureTagCached(g: CanvasRenderingContext2D, name: string, h: number):
 import { floorAt, paintDiagFloor, paintDoorSills, paintHallEdges, paintLavaGlow, paintRoomNames, paintVoidTile, paintWalls, paintWallShadows, WALL_H, worldInfo } from './world';
 
 export interface DrawPlayer {
+  z?:number; floor?:0|1; landed?:number;
   id: string;
   name: string;
   cosmetics: Cosmetics;
@@ -565,7 +566,9 @@ export class Renderer2D {
       ents.push({
         y: p.pos.y,
         draw: () => {
-          if (!p.ghost) softShadow(ctx, p.pos.x * s, p.pos.y * s + s * 0.02, s * 0.42, s * 0.15, 0.38);
+          const lift=(p.z??0)-(p.floor??0)*3.2;
+          if (!p.ghost) softShadow(ctx,p.pos.x*s,p.pos.y*s+s*0.02,s*0.42/(1+0.4*lift),s*0.15/(1+0.4*lift),0.38);
+          ctx.save();ctx.translate(0,-lift*s*0.68);
           const pose = {
             time: f.t + hash2(p.id.length, p.id.charCodeAt(1) || 0) * 10,
             moving: p.moving,
@@ -587,6 +590,7 @@ export class Renderer2D {
             ctx.restore();
             if (kk < 1) drawBerry(ctx, p.cosmetics, p.pos.x * s, p.pos.y * s, s / 40, pose);
           } else drawBerry(ctx, p.cosmetics, p.pos.x * s, p.pos.y * s, s / 40, pose);
+          ctx.restore();
           if (p.emote) drawEmoteBubble(ctx, p.emote, p.pos.x * s, p.pos.y * s - s * 1.5, s / 40, f.t);
         },
       });
@@ -710,7 +714,7 @@ export class Renderer2D {
       if (!inView(p.pos, 3) || (p.ghost && !p.local && !localGhost)) continue;
       const lift = p.emote ? 1.95 : 1.5;
       const st = tagStyleFor(p);
-      tags.push({ id: p.id, st, tw: measureTagCached(ctx, st.name, tagH) + 8, x: p.pos.x * s, y: p.pos.y * s - s * lift });
+      tags.push({ id: p.id, st, tw: measureTagCached(ctx, st.name, tagH) + 8, x: p.pos.x * s, y: p.pos.y * s - s * (lift+((p.z??0)-(p.floor??0)*3.2)*0.68) });
     }
     // Berries standing close together: stack their tags (the one in front keeps its
     // place, the ones behind step up) and ease the shift so nothing jumps.

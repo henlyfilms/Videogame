@@ -78,6 +78,7 @@ export type PropKind =
   | 'generator';
 
 export interface PropDef {
+  topZ?: number;
   kind: PropKind;
   x: number;
   y: number;
@@ -253,6 +254,7 @@ export interface CompiledMap {
   def: MapDef;
   w: number;
   h: number;
+  solids: Map<number,PropDef[]>;
   /** Cell per tile. */
   cells: Uint8Array;
   /** 1 where line of sight is blocked (void/walls + opaque props). */
@@ -299,6 +301,7 @@ export function compileMap(def: MapDef): CompiledMap {
       }),
     ),
   );
+  const solids = new Map<number,PropDef[]>();
   for (const p of def.props) {
     const solid = p.solid ?? SOLID_BY_DEFAULT.has(p.kind);
     if (!solid) continue;
@@ -312,6 +315,8 @@ export function compileMap(def: MapDef): CompiledMap {
       for (let x = x0; x < x1; x++) {
         if (x < 0 || y < 0 || x >= w || y >= h) continue;
         const i = y * w + x;
+        const list=solids.get(i)??[];
+        list.push(p);solids.set(i,list);
         if (cells[i] === Cell.Floor) cells[i] = Cell.Blocked;
         if (OPAQUE_PROPS.has(p.kind)) opaque[i] = 1;
       }
@@ -350,7 +355,7 @@ export function compileMap(def: MapDef): CompiledMap {
     def,
     w,
     h,
-    cells,
+    cells,solids,
     opaque,
     roomIdx,
     doorAt,
@@ -384,7 +389,21 @@ export function roomAt(m: CompiledMap, p: Vec2): string | null {
   return ri >= 0 ? m.def.rooms[ri]!.id : null;
 }
 
-function circleFree(m: CompiledMap, x: number, y: number, r: number, closed?: ReadonlySet<string>): boolean {
+export function touches(p:PropDef,x:number,y:number,r:number) {
+  const scale = p.kind==='crate'||p.kind==='cart'?0.9:1;
+  const w=(p.w??1)*scale/2,h=(p.h??1)*scale/2;
+  const dx=Math.abs(x-p.x),dy=Math.abs(y-p.y);
+  if(p.kind==='roundTable'||p.kind==='barrel')return (dx/(w+r))**2+(dy/(h+r))**2<1;
+  return Math.max(0,dx-w)**2+Math.max(0,dy-h)**2<r*r;
+}
+export function supportHeight(m:CompiledMap,pos:Vec2,z:number) {
+  let height=0;
+  for(let y=Math.floor(pos.y-PLAYER_RADIUS);y<=Math.floor(pos.y+PLAYER_RADIUS);y++)
+    for(let x=Math.floor(pos.x-PLAYER_RADIUS);x<=Math.floor(pos.x+PLAYER_RADIUS);x++)
+      for(const p of m.solids.get(y*m.w+x)??[]) if(p.topZ && p.topZ<=z+0.001 && touches(p,pos.x,pos.y,PLAYER_RADIUS)) height=Math.max(height,p.topZ);
+  return height;
+}
+function circleFree(m: CompiledMap, x: number, y: number, r: number, closed?: ReadonlySet<string>, z?:number): boolean {
   const x0 = Math.floor(x - r);
   const x1 = Math.floor(x + r);
   const y0 = Math.floor(y - r);
@@ -392,6 +411,11 @@ function circleFree(m: CompiledMap, x: number, y: number, r: number, closed?: Re
   for (let ty = y0; ty <= y1; ty++)
     for (let tx = x0; tx <= x1; tx++) {
       if (isFloor(m, tx, ty, closed)) continue;
+      const i=ty*m.w+tx;
+      if(z!==undefined && tx>=0 && ty>=0 && tx<m.w && ty<m.h && m.cells[i]===Cell.Blocked && !closed?.has(m.doorAt.get(i)??'')){
+        if(m.solids.get(i)?.some(p=>z<(p.topZ??Infinity)-0.001&&touches(p,x,y,r)))return false;
+        continue;
+      }
       // Closest point on tile to circle centre.
       const cx = Math.max(tx, Math.min(x, tx + 1));
       const cy = Math.max(ty, Math.min(y, ty + 1));
@@ -410,16 +434,17 @@ export function moveCircle(
   dy: number,
   r = PLAYER_RADIUS,
   closed?: ReadonlySet<string>,
+  z = 0,
 ): Vec2 {
   let x = pos.x;
   let y = pos.y;
   const dist = Math.hypot(dx, dy);
-  const steps = Math.max(1, Math.ceil(dist / 0.2));
+  const steps = Math.max(1, Math.ceil(dist / 0.1));
   const sx = dx / steps;
   const sy = dy / steps;
   for (let i = 0; i < steps; i++) {
-    if (circleFree(m, x + sx, y, r, closed)) x += sx;
-    if (circleFree(m, x, y + sy, r, closed)) y += sy;
+    if (circleFree(m, x + sx, y, r, closed,z)) x += sx;
+    if (circleFree(m, x, y + sy, r, closed,z)) y += sy;
   }
   return { x, y };
 }

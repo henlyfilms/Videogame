@@ -4,6 +4,7 @@
  * sending, ping, and an event bus that renderers use to play animations.
  */
 import { getMap } from '../core/maps';
+import { advanceElevation,grounded } from '../core/elevation';
 import { dist, moveCircle, type CompiledMap } from '../core/map';
 import type { Snapshot } from '../core/project';
 import { BASE_SPEED } from '../core/settings';
@@ -37,6 +38,7 @@ export class Runtime {
   input: Vec2 = { x: 0, y: 0 };
   /** Facing requested by the view (3D camera / pointer); null = face movement. */
   aimFacing: number | null = null;
+  elevation=grounded();
   local = { pos: { x: 0, y: 0 } as Vec2, facing: Math.PI / 2, moving: false, seq: 1, ready: false };
   private lastSent = 0;
   private lastSentPos: Vec2 = { x: 0, y: 0 };
@@ -115,6 +117,10 @@ export class Runtime {
     this.version++;
     const you = s.you;
     const serverPos = you.pos;
+    const e=this.elevation;
+    if(!this.local.ready || s.phase!=='play' || you.floor!==e.floor || Math.abs(e.z-you.z)>0.32 || e.grounded!==you.grounded) {
+      this.elevation={z:you.z,vz:you.vz,landed:you.landed,buffered:you.buffered,coyote:you.coyote,grounded:you.grounded,floor:you.floor};
+    }
     if (!this.local.ready || you.corrected || dist(serverPos, this.local.pos) > 2.5 || s.phase !== 'play' || you.inVent) {
       this.local.pos = { ...serverPos };
       this.local.ready = true;
@@ -190,7 +196,9 @@ export class Runtime {
       this.sendFn({ t: 'ping', n: this.pingN });
     }
     if (!this.local.ready) return;
+    dtSec=Math.min(0.08,Math.max(0,dtSec));
     const m = this.map();
+    if(this.mode==='match' && this.canMove() && this.snap?.you.alive) advanceElevation(m,this.local.pos,this.elevation,dtSec);
     const len = Math.hypot(this.input.x, this.input.y);
     let moving = false;
     if (len > 0.05 && this.canMove()) {
@@ -200,7 +208,7 @@ export class Runtime {
       const boost = this.snap?.hns && this.snap.you.role === 'seeker' ? (this.snap.hns.final ? 1.3 : 1.05) : 1;
       const speed = BASE_SPEED * settingsSpeed * (ghost ? 1.25 : 1) * boost * this.speedMul;
       const closed = this.mode === 'match' && this.snap ? new Set(this.snap.sabotage.closedDoors) : undefined;
-      const next = moveCircle(m, this.local.pos, nx * speed * dtSec, ny * speed * dtSec, ghost ? 0.05 : undefined, ghost ? undefined : closed);
+      const next = moveCircle(m, this.local.pos, nx * speed * dtSec, ny * speed * dtSec, ghost ? 0.05 : undefined, ghost ? undefined : closed, ghost?Infinity:this.mode==='match'?this.elevation.z:0);
       const movedBy = dist(next, this.local.pos);
       moving = movedBy > 1e-4;
       if (!ghost && movedBy < speed * dtSec * 0.3) this.bumpAt = performance.now();

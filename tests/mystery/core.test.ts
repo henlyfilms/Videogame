@@ -187,7 +187,7 @@ describe('combat', () => {
     expect(st.players.p3!.alive).toBe(false);
   });
   it('a thrown knife flies and hits the first crewmate in line', () => {
-    const { st, ctx } = setup(8, { p0: 'murderer' });
+    const { st, ctx } = setup(8, { p0: 'murderer' }, { murdererWeapon: 'throw' });
     place(st, 'p0', 56, 40);
     place(st, 'p2', 60, 40);
     ok(st, ctx, 'p0', { a: 'throw', dir: 0 });

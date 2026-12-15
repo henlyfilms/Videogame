@@ -78,7 +78,9 @@ export class MapBuilder {
   }
 
   prop(kind: PropKind, x: number, y: number, extra: Partial<PropDef> = {}): this {
-    this.props.push({ kind, x, y, ...extra });
+    const heights:Partial<Record<PropKind,number>>={crate:0.9,cart:0.9,table:0.8,roundTable:0.8,sofa:0.8,bench:0.8,bed:0.55,counter:0.8,barrel:0.95};
+    const topZ=heights[kind];
+    this.props.push({ kind, x, y, ...(topZ?{topZ,solid:true}:{}), ...extra });
     return this;
   }
 

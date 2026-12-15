@@ -5,6 +5,7 @@
  * match state), so the same code runs on the server, in local play and in tests.
  */
 import { MODES, type ModeCtx } from './modes';
+import { advanceElevation, grounded, jump } from './elevation';
 import { dist, distanceField, INTERACT_RANGE, lineOfSight, moveCircle, nearestFree, roomAt, type CompiledMap } from './map';
 import { assignRoles, ROLES, teamOf } from './roles';
 import { Rng } from './rng';
@@ -138,7 +139,7 @@ function emptyStats() {
 
 export function makePlayer(seed: PlayerSeed, pos: Vec2): PlayerState {
   return {
-    z: 0, vz: 0, floor: 0, grounded: true, coyote: 0.1, buffered: 0, landed: 0, stunnedUntil: 0,
+    ...grounded(), stunnedUntil: 0,
     id: seed.id,
     name: seed.name,
     kind: seed.kind,
@@ -461,6 +462,7 @@ function startMeeting(st: MatchState, ctx: MatchCtx, caller: PlayerState, bodyId
     p.fixing = null;
     p.moving = false;
     const seat = seats[i % Math.max(1, seats.length)] ?? ctx.map.def.spawn;
+    Object.assign(p,grounded());
     p.pos = { ...seat };
     p.corrected = p.inputSeq + 1;
     if (ctx.map.emergency) p.facing = Math.atan2(ctx.map.emergency.y - seat.y, ctx.map.emergency.x - seat.x);
@@ -619,6 +621,10 @@ export function applyAction(st: MatchState, ctx: MatchCtx, pid: string, act: Act
   const mode = MODES[st.modeId];
   if (st.phase === 'ended') return no('match over');
   switch (act.a) {
+    case 'jump':
+      if (!canAct(st,p) || frozenSeeker(st,p)) return no('cannot jump');
+      jump(p);
+      return OK;
     case 'move': {
       if (!Number.isFinite(act.x) || !Number.isFinite(act.y) || !Number.isFinite(act.facing)) return no('bad move');
       if (act.seq <= p.inputSeq && p.inputSeq - act.seq < 1e6) return no('stale');
@@ -635,7 +641,7 @@ export function applyAction(st: MatchState, ctx: MatchCtx, pid: string, act: Act
       const allow = Math.min(want, p.moveBudget);
       const k = want > 0 ? allow / want : 0;
       // Ghosts pass through furniture but not out of the map.
-      const next = moveCircle(ctx.map, p.pos, dx * k, dy * k, p.alive ? undefined : 0.05, p.alive ? closedDoors(st) : undefined);
+      const next = moveCircle(ctx.map, p.pos, dx * k, dy * k, p.alive ? undefined : 0.05, p.alive ? closedDoors(st) : undefined, p.alive?p.z:Infinity);
       const moved = dist(next, p.pos);
       p.moveBudget -= moved;
       p.stats.distance += moved;
@@ -1162,6 +1168,7 @@ export function tick(st: MatchState, ctx: MatchCtx, dt: number): void {
   const sample = Math.floor(st.t) !== Math.floor(st.t - dt);
   for (const id of st.order) {
     const p = st.players[id]!;
+    if(p.alive&&!p.inVent) advanceElevation(ctx.map,p.pos,p,dt);
     const speed = speedOf(st, ctx, p);
     p.moveBudget = Math.min(p.moveBudget + speed * dt * 1.15, speed * 0.6 + 0.3);
     p.killCd = Math.max(0, p.killCd - dt);

@@ -445,12 +445,15 @@ export class ThreeDView implements ViewRenderer {
     // Actors.
     const now = performance.now();
     const localPlayer = f.players.find((p) => p.local);
+    const elevation=localPlayer?.z??0;
     for (const p of f.players) {
       const a = this.actor(p);
       a.seen = now;
       const g = a.rig.group;
       g.visible = !(p.local && this.mode === 'fp');
-      g.position.set(p.pos.x, p.ghost ? 0.25 + Math.sin(now / 400) * 0.08 : 0, p.pos.y);
+      g.position.set(p.pos.x, p.ghost ? 0.25 + Math.sin(now / 400) * 0.08 : p.z??0, p.pos.y);
+      const squash=f.reducedMotion?0:Math.sin((p.landed??0)*Math.PI/0.17)*0.13;
+      g.scale.set(1+squash*0.5,1-squash,1+squash*0.5);
       // Smooth heading (three: +z forward; world angle θ → rotation.y = π/2 − θ).
       const target = Math.PI / 2 - p.facing;
       let d = target - a.heading;
@@ -688,13 +691,13 @@ export class ThreeDView implements ViewRenderer {
     // Camera.
     const sh = this.shake * 0.25;
     if (this.mode === 'fp') {
-      const head = new THREE.Vector3(f.focus.x, ghostView ? 1.25 : 0.95, f.focus.y);
+      const head = new THREE.Vector3(f.focus.x, ghostView ? 1.25 : 0.95+elevation, f.focus.y);
       this.camera.position.copy(head).add(new THREE.Vector3((Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh, 0));
       const dir = new THREE.Vector3(Math.cos(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.sin(this.yaw) * Math.cos(this.pitch));
       this.camera.lookAt(head.clone().add(dir));
     } else {
       this.camDist += (this.camDistGoal - this.camDist) * Math.min(1, dt * 8);
-      const target = new THREE.Vector3(f.focus.x, 1.0, f.focus.y);
+      const target = new THREE.Vector3(f.focus.x, 1.0+elevation, f.focus.y);
       // Collide the camera boom with walls (grid ray in the map plane).
       const back = this.yaw + Math.PI;
       const flatDist = this.camDist * Math.cos(this.pitch);
@@ -705,7 +708,7 @@ export class ThreeDView implements ViewRenderer {
       const room = Math.max(0.12, hit - 0.3);
       const pitch = room < flatDist ? Math.min(1.5, Math.acos(Math.min(1, room / this.camDist))) : this.pitch;
       const d = this.camDist * Math.cos(pitch);
-      const desired = this.tmpCam.set(f.focus.x + Math.cos(back) * d, 1.0 + this.camDist * Math.sin(pitch), f.focus.y + Math.sin(back) * d);
+      const desired = this.tmpCam.set(f.focus.x + Math.cos(back) * d, 1.0+elevation + this.camDist * Math.sin(pitch), f.focus.y + Math.sin(back) * d);
       if (!this.camInit) {
         this.camPos.copy(desired);
         this.camInit = true;
